@@ -2981,26 +2981,29 @@ esac
 
     // Bootstrap: git is required, then clone, install from the checkout.
     {
-      const noGit = join(root, "no-git-bin");
-      await mkdir(noGit);
-      for (const tool of ["sh", "uname", "dirname", "cat", "grep"]) {
-        const found = Bun.which(tool);
-        if (found) await symlink(found, join(noGit, tool));
+      // A PATH holding only symlinks to a few tools needs a POSIX system.
+      if (process.platform !== "win32") {
+        const noGit = join(root, "no-git-bin");
+        await mkdir(noGit);
+        for (const tool of ["sh", "uname", "dirname", "cat", "grep"]) {
+          const found = Bun.which(tool);
+          if (found) await symlink(found, join(noGit, tool));
+        }
+        const gitHome = join(root, "nogit-home");
+        await mkdir(gitHome);
+        const g = sh(["sh", "-c", `sh < "${bootSh}"`], root, {
+          ...fromOrigin(gitHome),
+          PATH: noGit,
+        });
+        check(
+          "bootstrap.sh stops without git and says how to install it",
+          g.code !== 0 &&
+            g.err.includes("needs git") &&
+            g.err.includes("Install it with:") &&
+            !existsSync(join(gitHome, ".bun")),
+          g.out + g.err,
+        );
       }
-      const gitHome = join(root, "nogit-home");
-      await mkdir(gitHome);
-      const g = sh(["sh", "-c", `sh < "${bootSh}"`], root, {
-        ...fromOrigin(gitHome),
-        PATH: noGit,
-      });
-      check(
-        "bootstrap.sh stops without git and says how to install it",
-        g.code !== 0 &&
-          g.err.includes("needs git") &&
-          g.err.includes("Install it with:") &&
-          !existsSync(join(gitHome, ".bun")),
-        g.out + g.err,
-      );
 
       const bootHome = join(root, "boot-fx-home");
       await mkdir(bootHome);
