@@ -13,6 +13,7 @@
  */
 import { spawn, type Subprocess } from "bun";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serviceDocs } from "../../src/ext/proxier.ts";
@@ -50,16 +51,30 @@ function run(
   return child;
 }
 
-async function asked(host: string, port: number): Promise<string | undefined> {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/`, {
-      headers: { host },
-      signal: AbortSignal.timeout(2000),
+/** A GET with a chosen Host header (fetch does not let a script set one). */
+function asked(host: string, port: number): Promise<string | undefined> {
+  return new Promise((done) => {
+    const request = httpRequest(
+      { host: "127.0.0.1", port, path: "/", headers: { host }, timeout: 2000 },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk: Buffer) => chunks.push(chunk));
+        response.on("end", () =>
+          done(
+            response.statusCode === 200
+              ? Buffer.concat(chunks).toString()
+              : undefined,
+          ),
+        );
+      },
+    );
+    request.on("error", () => done(undefined));
+    request.on("timeout", () => {
+      request.destroy();
+      done(undefined);
     });
-    return response.ok ? await response.text() : undefined;
-  } catch {
-    return undefined;
-  }
+    request.end();
+  });
 }
 
 async function until<T>(

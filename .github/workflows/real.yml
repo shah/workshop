@@ -33,7 +33,9 @@ jobs:
           base="https://github.com/traefik/traefik/releases/download/v${TRAEFIK_VERSION}"
           curl -fsSL -o traefik.tgz "$base/traefik_v${TRAEFIK_VERSION}_linux_amd64.tar.gz"
           curl -fsSL -o sums.txt "$base/traefik_v${TRAEFIK_VERSION}_checksums.txt"
-          grep " traefik_v${TRAEFIK_VERSION}_linux_amd64.tar.gz\$" sums.txt | sed 's/  */  /' | sha256sum -c -
+          awk -v f="traefik_v${TRAEFIK_VERSION}_linux_amd64.tar.gz" '$2 == f || $2 == "*" f' sums.txt | tee wanted.txt
+          test -s wanted.txt
+          sha256sum -c wanted.txt
           mkdir -p "$HOME/bin" && tar xzf traefik.tgz -C "$HOME/bin" traefik
           echo "$HOME/bin" >> "$GITHUB_PATH"
       - name: HTTP provider (discovery, policy, Traefik polling proxier)
@@ -56,7 +58,9 @@ jobs:
           base="https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}"
           curl -fsSL -o caddy.tgz "$base/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
           curl -fsSL -o sums.txt "$base/caddy_${CADDY_VERSION}_checksums.txt"
-          grep " caddy_${CADDY_VERSION}_linux_amd64.tar.gz\$" sums.txt | sha256sum -c -
+          awk -v f="caddy_${CADDY_VERSION}_linux_amd64.tar.gz" '$2 == f || $2 == "*" f' sums.txt | tee wanted.txt
+          test -s wanted.txt
+          sha256sum -c wanted.txt
           mkdir -p "$HOME/bin" && tar xzf caddy.tgz -C "$HOME/bin" caddy
           echo "$HOME/bin" >> "$GITHUB_PATH"
       - run: bun tools/e2e/real.ts caddy
