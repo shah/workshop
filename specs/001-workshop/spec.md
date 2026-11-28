@@ -399,6 +399,12 @@ run changes nothing.
   writes that follow symlinks, SHA-256 verified downloads, and marked-block
   editing that refuses damaged markers. `workshop apply` MUST install
   `src/lib/` beside the CLI, and MUST NOT install test files.
+- **FR-087**: Detecting the machine and advising installs MUST live in
+  `src/lib/advisor.ts`: pure functions with no dependency on workshop that map
+  the platform and `/etc/os-release` to a package manager, build the
+  paste-ready install command (`sudo`, or `su -c` where there is none), say
+  what to do for a tool the manager has no package for, and compare versions
+  numerically. The advisor MUST NOT install anything or run `sudo`.
 - **FR-078**: `workshop apply` MUST install `shop` as a second launcher
   (`shop.cmd` too on Windows) that behaves exactly like `workshop`, and
   `uninstall` MUST remove both. Documentation MUST name the command
@@ -641,6 +647,7 @@ run changes nothing.
 | FR-070 to FR-072       | Shahid N. Shah, direct statement, 2026-11-27 (a fish-like `cd` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")                                                                                                                                                            |
 | FR-073 to FR-075       | Shahid N. Shah, direct statements, 2026-11-27 (`workshop profile catalog`; a `profile.d/*.ts.md` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")                                     |
 | FR-076, FR-077         | Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")                                                                                                               |
+| FR-087                 | Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as detect-and-advise out of the CLI, "all in that order")                                                                                                                                                                                             |
 | FR-086                 | Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as the idempotent step engine out of the CLI, "all in that order")                                                                                                                                                                                    |
 | FR-081 to FR-085       | Shahid N. Shah, direct statements, 2026-11-28 (services publish `/.service/traefik.ts.json` and `health.ts.json`, `.ts` sources may compute from the environment; a single configurable `proxier.ts` anyone can include, Traefik as the HTTP provider; a `service` profile; plan approved with "add proxier and service profile") |
 | FR-078 to FR-080       | Shahid N. Shah, direct statements, 2026-11-28 (a fresh shah/workshop repository, the command renamed `workshop` with alias `shop`, all documents and the ontology generated from algebraically strongly typed TypeScript; plan approved with "proceed")                                                                           |

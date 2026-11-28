@@ -52,8 +52,27 @@ import {
   writeAtomic,
   type FileStep,
 } from "./lib/steps.ts";
+import {
+  advise,
+  installCommand as advisorInstall,
+  managerFor,
+  parseOsRelease,
+  parseVersion,
+  versionAtLeast,
+  type Manager,
+  type OsRelease,
+} from "./lib/advisor.ts";
 
 export { upsertBlock };
+
+// The package manager names live in the public types (copied into workshop.auto.d.ts) and in
+// src/lib/advisor.ts; this fails to compile if the two lists ever differ.
+type SameUnion<A, B> = [A] extends [B]
+  ? [B] extends [A]
+    ? true
+    : never
+  : never;
+true satisfies SameUnion<Manager, PackageManager>;
 import {
   basename,
   delimiter,
@@ -183,7 +202,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.3.0";
+export const cliVersion = "0.4.0";
 export const minimumBun = "1.4.0";
 /** The Oh My Posh release workshop installs when none is on PATH, by Bun-style target. */
 export const ohMyPosh = {
@@ -630,15 +649,6 @@ function assertNever(value: never): never {
   throw new Error(`Unexpected value: ${JSON.stringify(value)}`);
 }
 const isWindows = process.platform === "win32";
-
-function versionAtLeast(actual: string, minimum: string): boolean {
-  const a = actual.split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0);
-  const m = minimum.split(".").map((part) => Number.parseInt(part, 10) || 0);
-  for (let i = 0; i < 3; i++) {
-    if ((a[i] ?? 0) !== (m[i] ?? 0)) return (a[i] ?? 0) > (m[i] ?? 0);
-  }
-  return true;
-}
 
 function resolveExecutable(name: string, env?: Env): string | undefined {
   if (isAbsolute(name)) return existsSync(name) ? name : undefined;
@@ -4460,67 +4470,30 @@ const tools: Tool[] = [
 
 function detectManager(ctx: Context): PackageManager | undefined {
   const PATH = ctx.env.PATH ?? "";
-  if (ctx.platform === "windows")
-    return Bun.which("winget", { PATH }) ? "winget" : undefined;
-  if (ctx.platform === "macos") return "brew";
-  if (ctx.omarchy) return "omarchy";
-  let release = "";
+  let release: OsRelease | undefined;
   try {
-    release = readFileSync("/etc/os-release", "utf8");
+    release = parseOsRelease(readFileSync("/etc/os-release", "utf8"));
   } catch {
     /* unknown distribution */
   }
-  const ids =
-    (/^ID=(.*)$/m.exec(release)?.[1] ?? "") +
-    " " +
-    (/^ID_LIKE=(.*)$/m.exec(release)?.[1] ?? "");
-  const id = ids.replaceAll('"', "");
-  if (/\b(debian|ubuntu)\b/.test(id)) return "apt";
-  if (/\b(fedora|rhel|centos)\b/.test(id)) return "dnf";
-  if (/\barch\b/.test(id)) return "pacman";
-  if (/\balpine\b/.test(id)) return "apk";
-  if (/\b(suse|opensuse)\b/.test(id)) return "zypper";
-  if (Bun.which("brew", { PATH })) return "brew";
-  return undefined;
+  return managerFor({
+    platform: ctx.platform,
+    omarchy: ctx.omarchy,
+    release,
+    has: (command) => !!Bun.which(command, { PATH }),
+  });
 }
 
+/** The install command for these packages (src/lib/advisor.ts), with workshop's one AUR exception. */
 export function installCommand(
   manager: PackageManager,
   packages: string[],
   hasSudo = true,
 ): string {
-  const list = packages.join(" ");
-  // Debian and others may have no sudo for this user; then root's su works.
-  const root = (cmd: string) => (hasSudo ? `sudo ${cmd}` : `su -c '${cmd}'`);
-  switch (manager) {
-    case "apt":
-      return root(`apt-get update && apt-get install -y ${list}`).replace(
-        "sudo apt-get update && apt-get",
-        "sudo apt-get update && sudo apt-get",
-      );
-    case "dnf":
-      return root(`dnf install -y ${list}`);
-    case "pacman":
-      return root(`pacman -S --needed ${list}`);
-    case "apk":
-      return root(`apk add ${list}`);
-    case "zypper":
-      return root(`zypper install -y ${list}`);
-    case "brew":
-      return `brew install ${list}`;
-    case "winget":
-      return packages.map((p) => `winget install --id ${p} -e`).join("; ");
-    case "omarchy":
-      return packages
-        .map((p) =>
-          p === "oh-my-posh"
-            ? "omarchy pkg aur add oh-my-posh-bin"
-            : `omarchy pkg add ${p}`,
-        )
-        .join("; ");
-    default:
-      return assertNever(manager);
-  }
+  return advisorInstall(manager, packages, {
+    hasSudo,
+    overrides: { "oh-my-posh": "omarchy pkg aur add oh-my-posh-bin" },
+  });
 }
 
 type Check = {
@@ -4531,10 +4504,7 @@ type Check = {
   version?: string;
 };
 
-/** First dotted version number a tool prints, e.g. "2.47.3" from "git version 2.47.3". */
-export function parseVersion(text: string): string | undefined {
-  return /\d+(?:\.\d+)+/.exec(text)?.[0];
-}
+export { parseVersion };
 
 function toolVersion(path: string, args: readonly string[]): string {
   try {
@@ -4838,22 +4808,27 @@ async function doctor(ctx: Context): Promise<{
 
   const advice: string[] = [];
   const hasSudo = isWindows || !!Bun.which("sudo", { PATH: envPath });
-  const viaManager = missing
-    .filter((t) => manager && t.advice[manager])
-    .map((t) => t.advice[manager!]!);
   if (byApply.length)
     advice.push(
       `workshop apply   # installs ${byApply.join(", ")} for you in your account, no sudo`,
     );
-  if (manager && viaManager.length)
-    advice.push(installCommand(manager, viaManager, hasSudo));
-  for (const tool of missing) {
-    if (manager && tool.advice[manager]) continue;
-    advice.push(
-      tool.advice.fallback ??
-        `${tool.name}: no ${manager ?? "known"} package on ${systemName(ctx)}; install it from its project's releases.`,
-    );
-  }
+  advice.push(
+    ...advise(
+      missing.map((t) => ({
+        tool: t.name,
+        packages: t.advice,
+        ...(t.advice.fallback === undefined
+          ? {}
+          : { fallback: t.advice.fallback }),
+      })),
+      manager,
+      systemName(ctx),
+      {
+        hasSudo,
+        overrides: { "oh-my-posh": "omarchy pkg aur add oh-my-posh-bin" },
+      },
+    ),
+  );
   return {
     checks,
     advice,

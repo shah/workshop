@@ -24,7 +24,7 @@ generated file; \`bun run check\` fails when one is stale. The model and the
 tools are strict TypeScript: no \`any\`, no \`as\` casts, tagged unions with
 exhaustive \`switch\` ending in \`assertNever\`.`,
     `Standalone engines live in \`src/lib/\` (\`steps.ts\`: plan and apply file
-steps) and \`src/ext/\` (\`proxier.ts\`). Each is one file that imports nothing
+steps; \`advisor.ts\`: detect the machine, advise installs) and \`src/ext/\` (\`proxier.ts\`). Each is one file that imports nothing
 from workshop, has a \`*.test.ts\` beside it, and is installed by \`apply\`
 (tests are not). \`bun run unit\` runs them. Keep behavior in
 \`src/workshop.ts\` and the self-test in
