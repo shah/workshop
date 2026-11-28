@@ -117,6 +117,12 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     if (!ok) failures++;
   };
 
+  /** PATH under any spelling: Windows calls it Path, and a second key would be ambiguous. */
+  function pathOf(env: Record<string, string | undefined>): string {
+    for (const [k, v] of Object.entries(env))
+      if (k.toUpperCase() === "PATH" && v !== undefined) return v;
+    return "";
+  }
   /** Git for Windows ships sh.exe beside git; tests that need a POSIX shell use it. */
   function gitShell(): string | undefined {
     const onPath = Bun.which("sh");
@@ -131,12 +137,13 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     const gitSh = gitShell();
     if (gitSh !== undefined)
       process.env["PATH"] =
-        `${process.env["PATH"] ?? ""}${delimiter}${dirname(gitSh)}`;
+        `${pathOf(process.env)}${delimiter}${dirname(gitSh)}`;
   }
   const baseEnv = (home: string): Record<string, string> => {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
       if (v === undefined) continue;
+      if (k.toUpperCase() === "PATH") continue; // set once, below
       if (
         /^(XDG_|WORKSPACES_HOME$|CLAUDE_CONFIG_DIR$|CODEX_HOME$|ZDOTDIR$|WORKSHOP_|BUN_INSTALL$|MISE_|GH_|GITHUB_TOKEN$|SSH_CONNECTION$|SSH_CLIENT$|SSH_USER_AUTH$|LC_WORKSHOP_OS$|LC_WORKSHOP_FONTS$|LC_TERMINAL$|CLAUDECODE$|CLAUDE_CODE_ENTRYPOINT$|CODEX_SANDBOX|CURSOR_AGENT$)/.test(
           k,
@@ -151,7 +158,7 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       // which a test must not depend on. Its state lives under each HOME.
       PATH: [
         join(root, "stub"),
-        env["PATH"] ?? "",
+        pathOf(process.env),
         ...(process.platform === "win32" && gitShell() !== undefined
           ? [dirname(gitShell() ?? "")]
           : []),
