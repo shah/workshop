@@ -495,6 +495,22 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     await writeFile(config, configBefore);
     await rm(join(home, "notes"), { recursive: true, force: true });
 
+    {
+      const intelMac = mod
+        .wantedTools({ tools: mod.defaultTools }, "darwin", "x64")
+        .map(([name]) => name);
+      const linux = mod
+        .wantedTools({ tools: mod.defaultTools }, "linux", "x64")
+        .map(([name]) => name);
+      check(
+        "Atuin is left out only where mise has no build (Intel macOS)",
+        !intelMac.includes("atuin") &&
+          intelMac.includes("zoxide") &&
+          linux.includes("atuin"),
+        intelMac.join(","),
+      );
+    }
+
     // Secrets: one age-encrypted file that mise loads (the real round trip is in mise-real.yml).
     const s1 = cli(
       ["config", "set-secret", "DEMO_TOKEN", "--stdin"],

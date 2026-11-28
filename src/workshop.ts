@@ -2023,11 +2023,21 @@ function toolManagerOn(config: WorkshopConfig): boolean {
 }
 
 /** The tools workshop asks mise for: every `tools` entry that is not false, sorted. */
-export function wantedTools(config: WorkshopConfig): Array<[string, string]> {
+export function wantedTools(
+  config: WorkshopConfig,
+  os: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+): Array<[string, string]> {
   if (!toolManagerOn(config)) return [];
-  return Object.entries(config.tools ?? {})
-    .filter((e): e is [string, string] => e[1] !== false)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return (
+    Object.entries(config.tools ?? {})
+      .filter((e): e is [string, string] => e[1] !== false)
+      // Atuin publishes no build for Intel Macs, so mise cannot install it there.
+      .filter(
+        ([name]) => !(name === "atuin" && os === "darwin" && arch === "x64"),
+      )
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  );
 }
 
 /** workshop's mise config, a conf.d file mise reads after (and yields to) your own config.toml. */
