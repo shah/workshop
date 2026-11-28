@@ -78,7 +78,7 @@ runs \`mise install\`. It fails loudly if a tool is still missing.`),
   p(`Default tools, all at the latest release: Bun, Oh My Posh, \`gh\`, \`ripgrep\`, \`fd\`, \`bat\`, \`fzf\`, \`eza\`, \`zoxide\` and
 \`atuin\`. \`workshop shell\` activates mise, so a project's own \`mise.toml\` just
 works. A mise you already have is used as it is (never installed twice), as
-long as it is 2026.11.14 or newer; `apply` stops with a clear message if it is
+long as it is 2026.11.14 or newer; \`apply\` stops with a clear message if it is
 older. Change the list in your private config:`),
   code("ts", `export default {
   tools: { bat: false, node: "lts" }, // drop one, add one
