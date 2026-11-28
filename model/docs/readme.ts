@@ -9,6 +9,13 @@ export const readme: Doc = [
 installs only in your user account (no \`sudo\`, no admin). Every command is
 safe to re-run: \`plan\` is read-only, and a second \`apply\` or bootstrap
 reports **No changes needed.**`),
+  p(`**A thin layer over [mise](https://mise.jdx.dev).** mise installs and pins the
+tools (Bun, Oh My Posh, \`gh\`, \`ripgrep\` and the rest), loads per-directory
+\`mise.toml\` files after you trust them, and decrypts the age-encrypted secrets
+file. workshop adds what mise does not: one startup block per shell, the prompt
+and aliases, per-machine profiles (\`MISE_ENV\` says which), SSH helpers, git
+checkouts and worktrees, and settings for Claude Code and Codex. The one thing
+the bootstrap downloads itself is a pinned, SHA-256 checked mise.`),
   p(`The specification is [\`specs/001-workshop/spec.md\`](specs/001-workshop/spec.md)
 and the model of record is [\`ontology/workshop.ttl\`](ontology/workshop.ttl).
 Both, this README, AGENTS.md and the profile guides in \`docs/profiles/\` are

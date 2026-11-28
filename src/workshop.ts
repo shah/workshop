@@ -171,16 +171,6 @@ export type WorkshopConfig = {
 };
 /** What a profile.d file may contribute. */
 export type Contribution = WorkshopConfig;
-/** What a `.workshop.profile.ts` file may set while your shell is inside its directory. */
-export type DirectoryContribution = Pick<
-  WorkshopConfig,
-  "path" | "aliases" | "env"
-> & {
-  /** Shell code to run when you enter the directory (after env, aliases and PATH). */
-  onEnter?: AliasValue;
-  /** Shell code to run when you leave it (before the rest is put back). */
-  onLeave?: AliasValue;
-};
 /** Which machines a profile applies to. Environment first; identity last. */
 export type Selector =
   | { kind: "always" }
