@@ -148,7 +148,7 @@ const knownPaths = [
 
 export function findOsqueryi(api: ExtApi): string | undefined {
   return (
-    Bun.which("osqueryi", { PATH: api.ctx.env.PATH ?? "" }) ??
+    Bun.which("osqueryi", { PATH: api.ctx.env["PATH"] ?? "" }) ??
     knownPaths.find((p) => existsSync(p))
   );
 }
@@ -233,13 +233,13 @@ export function auditPorts(rows: Row[]): Finding[] {
   const seen = new Set<string>();
   const found: Finding[] = [];
   for (const row of rows) {
-    const port = Number(row.port);
-    const address = row.address ?? "";
+    const port = Number(row["port"]);
+    const address = row["address"] ?? "";
     if (!port || looksLikeLoopback(address)) continue;
-    const key = `${row.protocol}/${port}/${row.name}`;
+    const key = `${row["protocol"]}/${port}/${row["name"]}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const who = row.name || "an unknown program";
+    const who = row["name"] || "an unknown program";
     const danger = dangerousPorts.get(port);
     found.push({
       id: danger ? "port-dangerous" : "port-listening",
@@ -254,34 +254,34 @@ export function auditPorts(rows: Row[]): Finding[] {
 }
 
 export function auditRoots(rows: Row[]): Finding[] {
-  const extra = rows.filter((r) => r.username !== "root");
+  const extra = rows.filter((r) => r["username"] !== "root");
   return extra.map((r) => ({
     id: "uid-zero",
     severity: "high" as const,
-    message: `${r.username} has UID 0, which is root`,
-    fix: `Remove it, or give ${r.username} its own UID: it can do anything root can`,
+    message: `${r["username"]} has UID 0, which is root`,
+    fix: `Remove it, or give ${r["username"]} its own UID: it can do anything root can`,
   }));
 }
 
 const writablePlaces = ["/tmp/", "/var/tmp/", "/dev/shm/", "/home/", "/Users/"];
 export function auditSuid(rows: Row[]): Finding[] {
   return rows
-    .filter((r) => writablePlaces.some((p) => (r.path ?? "").startsWith(p)))
+    .filter((r) => writablePlaces.some((p) => (r["path"] ?? "").startsWith(p)))
     .map((r) => ({
       id: "suid-writable",
       severity: "high" as const,
-      message: `${r.path} runs with ${r.username}'s rights and sits where users can write`,
-      fix: `Check where ${r.path} came from; remove its setuid bit (chmod u-s) or delete it`,
+      message: `${r["path"]} runs with ${r["username"]}'s rights and sits where users can write`,
+      fix: `Check where ${r["path"]} came from; remove its setuid bit (chmod u-s) or delete it`,
     }));
 }
 
 export function auditRootKeys(rows: Row[]): Finding[] {
   return rows
-    .filter((r) => r.username === "root")
+    .filter((r) => r["username"] === "root")
     .map((r) => ({
       id: "root-key",
       severity: "medium" as const,
-      message: `root can log in over SSH with a key from ${r.key_file}${r.comment ? ` (${r.comment})` : ""}`,
+      message: `root can log in over SSH with a key from ${r["key_file"]}${r["comment"] ? ` (${r["comment"]})` : ""}`,
       fix: "Log in as yourself and use sudo; remove root's key unless a tool needs it (see workshop ssh harden)",
     }));
 }

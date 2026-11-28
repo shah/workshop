@@ -133,7 +133,7 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       ...env,
       // A stand-in mise first on PATH: real installs need the GitHub API,
       // which a test must not depend on. Its state lives under each HOME.
-      PATH: `${join(root, "stub")}${delimiter}${env.PATH ?? ""}`,
+      PATH: `${join(root, "stub")}${delimiter}${env["PATH"] ?? ""}`,
       HOME: home,
       USERPROFILE: home,
       NO_COLOR: "1",
@@ -255,7 +255,7 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
 
     // Reuse a verified Oh My Posh download from the real cache, if there is one.
     const target = mod.poshTarget();
-    const poshOnPath = !!Bun.which("oh-my-posh", { PATH: env.PATH ?? "" });
+    const poshOnPath = !!Bun.which("oh-my-posh", { PATH: env["PATH"] ?? "" });
     if (target) {
       const asset = mod.ohMyPosh.assets[target];
       const name = `oh-my-posh-${mod.ohMyPosh.version}-${asset.file}`;
@@ -385,7 +385,7 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     ) as Record<string, unknown>;
     check(
       "Codex defaults fill unset keys",
-      codex.approval_policy === "never" && codex.model === "user-choice",
+      codex["approval_policy"] === "never" && codex["model"] === "user-choice",
     );
 
     // Config is seeded once and never overwritten by apply.
@@ -958,7 +958,7 @@ export const commands = {
       await writeFile(join(bin, "workshop-probe-tool"), "#!/bin/sh\n", {
         mode: 0o755,
       });
-      const withTool = { ...pe, PATH: `${bin}${delimiter}${pe.PATH ?? ""}` };
+      const withTool = { ...pe, PATH: `${bin}${delimiter}${pe["PATH"] ?? ""}` };
       const on = cli(["probe"], undefined, withTool);
       check(
         "putting the tool on PATH turns the group on",
@@ -1138,7 +1138,7 @@ exit 0
         { mode: 0o755 },
       );
       const bare = baseEnv(eh);
-      const ee = { ...bare, PATH: `${bin}${delimiter}${bare.PATH ?? ""}` };
+      const ee = { ...bare, PATH: `${bin}${delimiter}${bare["PATH"] ?? ""}` };
       const calls = async () =>
         existsSync(log) ? await readFile(log, "utf8") : "";
       const inactive = cli(["efss", "list"], undefined, bare);
@@ -1399,7 +1399,7 @@ exit 0
       await mkdir(bin, { recursive: true });
       await writeFile(join(bin, "smbd"), "#!/bin/sh\n", { mode: 0o755 });
       const bare = baseEnv(sh2);
-      const se = { ...bare, PATH: `${bin}${delimiter}${bare.PATH ?? ""}` };
+      const se = { ...bare, PATH: `${bin}${delimiter}${bare["PATH"] ?? ""}` };
       const smbConf = join(sh2, "smb.conf");
       await writeFile(
         smbConf,
@@ -1610,7 +1610,7 @@ exit 0`,
       const bare = baseEnv(th);
       const te = {
         ...bare,
-        PATH: `${bin}${delimiter}${bare.PATH ?? ""}`,
+        PATH: `${bin}${delimiter}${bare["PATH"] ?? ""}`,
         GH_TOKEN: "not-a-real-token",
       };
       const calls = async () =>
@@ -1914,7 +1914,7 @@ exit 0
         { mode: 0o755 },
       );
       const bare = baseEnv(oh);
-      const oe = { ...bare, PATH: `${bin}${delimiter}${bare.PATH ?? ""}` };
+      const oe = { ...bare, PATH: `${bin}${delimiter}${bare["PATH"] ?? ""}` };
       const hypr = join(oh, ".config", "hypr");
       const menuFile = join(
         oh,
@@ -2030,7 +2030,7 @@ exit 0
         { mode: 0o755 },
       );
       const bare = baseEnv(zh);
-      const ze = { ...bare, PATH: `${bin}${delimiter}${bare.PATH ?? ""}` };
+      const ze = { ...bare, PATH: `${bin}${delimiter}${bare["PATH"] ?? ""}` };
       for (const shell of ["bash", "zsh", "fish", "pwsh"]) {
         const out = cli(["shell", shell], undefined, ze).out;
         check(
@@ -2094,7 +2094,7 @@ echo "__fzf_select__() { :; }; fzf-file-widget() { :; }; echo fzf-init-ran $1"
         { mode: 0o755 },
       );
       const bare = baseEnv(ah);
-      const ae = { ...bare, PATH: `${bin}${delimiter}${bare.PATH ?? ""}` };
+      const ae = { ...bare, PATH: `${bin}${delimiter}${bare["PATH"] ?? ""}` };
       for (const shell of ["bash", "zsh", "fish", "pwsh"]) {
         const out = cli(["shell", shell], undefined, ae).out;
         check(
@@ -2387,7 +2387,7 @@ esac
         { mode: 0o755 },
       );
       const bare = baseEnv(oh);
-      const oe = { ...bare, PATH: `${bin}${delimiter}${bare.PATH ?? ""}` };
+      const oe = { ...bare, PATH: `${bin}${delimiter}${bare["PATH"] ?? ""}` };
       type Found = { id: string; severity: string; message: string };
       const audit = cli(["osquery", "audit", "--json"], undefined, oe);
       const report = json<{ ran: string[]; findings: Found[] }>(audit);

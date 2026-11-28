@@ -692,7 +692,8 @@ const isWindows = process.platform === "win32";
 function resolveExecutable(name: string, env?: Env): string | undefined {
   if (isAbsolute(name)) return existsSync(name) ? name : undefined;
   return (
-    Bun.which(name, { PATH: env?.PATH ?? process.env.PATH ?? "" }) ?? undefined
+    Bun.which(name, { PATH: env?.["PATH"] ?? process.env["PATH"] ?? "" }) ??
+    undefined
   );
 }
 
@@ -787,7 +788,7 @@ function xdg(
 }
 
 export function makeContext(env: Env = process.env): Context {
-  const home = env.HOME || env.USERPROFILE || homedir();
+  const home = env["HOME"] || env["USERPROFILE"] || homedir();
   const p = (key: keyof typeof xdgPaths) => {
     const spec = xdgPaths[key];
     return join(xdg(env, home, spec.base, spec.fallback), spec.relative);
@@ -797,7 +798,7 @@ export function makeContext(env: Env = process.env): Context {
     env,
     platform: detectPlatform(env),
     omarchy:
-      !!Bun.which("omarchy", { PATH: env.PATH ?? "" }) ||
+      !!Bun.which("omarchy", { PATH: env["PATH"] ?? "" }) ||
       existsSync(
         join(xdg(env, home, "XDG_DATA_HOME", ".local/share"), "omarchy"),
       ),
@@ -813,15 +814,15 @@ export function makeContext(env: Env = process.env): Context {
     stateFile: p("state"),
     miseBinary: p("mise") + (process.platform === "win32" ? ".exe" : ""),
     miseToolsFile: join(
-      env.MISE_CONFIG_DIR && isAbsolute(env.MISE_CONFIG_DIR)
-        ? env.MISE_CONFIG_DIR
+      env["MISE_CONFIG_DIR"] && isAbsolute(env["MISE_CONFIG_DIR"])
+        ? env["MISE_CONFIG_DIR"]
         : join(xdg(env, home, "XDG_CONFIG_HOME", ".config"), "mise"),
       "conf.d",
       "workshop.toml",
     ),
     miseShims: join(
-      env.MISE_DATA_DIR && isAbsolute(env.MISE_DATA_DIR)
-        ? env.MISE_DATA_DIR
+      env["MISE_DATA_DIR"] && isAbsolute(env["MISE_DATA_DIR"])
+        ? env["MISE_DATA_DIR"]
         : join(xdg(env, home, "XDG_DATA_HOME", ".local/share"), "mise"),
       "shims",
     ),
@@ -840,7 +841,7 @@ export function makeContext(env: Env = process.env): Context {
 function detectPlatform(env: Env): Platform {
   if (process.platform === "win32") return "windows";
   if (process.platform === "darwin") return "macos";
-  if (env.WSL_DISTRO_NAME) return "wsl";
+  if (env["WSL_DISTRO_NAME"]) return "wsl";
   try {
     const release = readFileSync("/proc/sys/kernel/osrelease", "utf8");
     if (/microsoft/i.test(release)) return "wsl";
@@ -913,20 +914,20 @@ export function validateConfig(
   for (const key of Object.keys(value))
     if (!known.includes(key)) fail(key, "is not a known setting");
   if (
-    value.workspacesHome !== undefined &&
-    typeof value.workspacesHome !== "string"
+    value["workspacesHome"] !== undefined &&
+    typeof value["workspacesHome"] !== "string"
   )
     fail("workspacesHome", "must be a string");
-  if (value.path !== undefined) {
+  if (value["path"] !== undefined) {
     if (
-      !Array.isArray(value.path) ||
-      !value.path.every((p) => typeof p === "string" && p.length > 0)
+      !Array.isArray(value["path"]) ||
+      !value["path"].every((p) => typeof p === "string" && p.length > 0)
     )
       fail("path", "must be an array of non-empty strings");
   }
-  if (value.aliases !== undefined) {
-    if (!isObject(value.aliases)) fail("aliases", "must be an object");
-    for (const [name, alias] of Object.entries(value.aliases)) {
+  if (value["aliases"] !== undefined) {
+    if (!isObject(value["aliases"])) fail("aliases", "must be an object");
+    for (const [name, alias] of Object.entries(value["aliases"])) {
       if (!commandWord.test(name))
         fail(`aliases.${name}`, "is not a valid alias name");
       if (typeof alias === "string") continue;
@@ -940,42 +941,45 @@ export function validateConfig(
           );
     }
   }
-  if (value.env !== undefined) {
-    if (!isObject(value.env)) fail("env", "must be an object");
-    for (const [name, v] of Object.entries(value.env)) {
+  if (value["env"] !== undefined) {
+    if (!isObject(value["env"])) fail("env", "must be an object");
+    for (const [name, v] of Object.entries(value["env"])) {
       if (!identifier.test(name))
         fail(`env.${name}`, "is not a valid variable name");
       if (typeof v !== "string") fail(`env.${name}`, "must be a string");
     }
   }
-  if (value.prompt !== undefined) {
-    const prompt = value.prompt;
+  if (value["prompt"] !== undefined) {
+    const prompt = value["prompt"];
     if (
       !isObject(prompt) ||
-      !["oh-my-posh", "none"].includes(String(prompt.kind))
+      !["oh-my-posh", "none"].includes(String(prompt["kind"]))
     )
       fail("prompt", 'must be { kind: "oh-my-posh" } or { kind: "none" }');
     if (
-      prompt.kind === "oh-my-posh" &&
-      prompt.theme !== undefined &&
-      typeof prompt.theme !== "string"
+      prompt["kind"] === "oh-my-posh" &&
+      prompt["theme"] !== undefined &&
+      typeof prompt["theme"] !== "string"
     )
       fail("prompt.theme", "must be a path string");
     if (
-      prompt.kind === "oh-my-posh" &&
-      prompt.install !== undefined &&
-      typeof prompt.install !== "boolean"
+      prompt["kind"] === "oh-my-posh" &&
+      prompt["install"] !== undefined &&
+      typeof prompt["install"] !== "boolean"
     )
       fail("prompt.install", "must be true or false");
   }
-  if (value.toolManager !== undefined) {
-    const manager = value.toolManager;
-    if (!isObject(manager) || !["mise", "none"].includes(String(manager.kind)))
+  if (value["toolManager"] !== undefined) {
+    const manager = value["toolManager"];
+    if (
+      !isObject(manager) ||
+      !["mise", "none"].includes(String(manager["kind"]))
+    )
       fail("toolManager", 'must be { kind: "mise" } or { kind: "none" }');
   }
-  if (value.tools !== undefined) {
-    if (!isObject(value.tools)) fail("tools", "must be an object");
-    for (const [name, version] of Object.entries(value.tools)) {
+  if (value["tools"] !== undefined) {
+    if (!isObject(value["tools"])) fail("tools", "must be an object");
+    for (const [name, version] of Object.entries(value["tools"])) {
       if (!toolName.test(name))
         fail(`tools.${name}`, "is not a valid mise tool name");
       if (
@@ -988,14 +992,14 @@ export function validateConfig(
         );
     }
   }
-  if (value.agents !== undefined) {
-    if (!isObject(value.agents)) fail("agents", "must be an object");
-    for (const [agent, setting] of Object.entries(value.agents)) {
+  if (value["agents"] !== undefined) {
+    if (!isObject(value["agents"])) fail("agents", "must be an object");
+    for (const [agent, setting] of Object.entries(value["agents"])) {
       if (!["claude", "codex"].includes(agent))
         fail(`agents.${agent}`, "is not a known agent");
       if (
         !isObject(setting) ||
-        !["defaults", "off"].includes(String(setting.kind))
+        !["defaults", "off"].includes(String(setting["kind"]))
       )
         fail(
           `agents.${agent}`,
@@ -1003,69 +1007,69 @@ export function validateConfig(
         );
     }
   }
-  if (value.agentsFile !== undefined) {
-    const file = value.agentsFile;
+  if (value["agentsFile"] !== undefined) {
+    const file = value["agentsFile"];
     if (!isObject(file)) fail("agentsFile", "must be an object");
     for (const key of Object.keys(file))
       if (!["write", "path", "existing"].includes(key))
         fail(`agentsFile.${key}`, "is not a known setting");
-    if (file.write !== undefined && typeof file.write !== "boolean")
+    if (file["write"] !== undefined && typeof file["write"] !== "boolean")
       fail("agentsFile.write", "must be true or false");
     if (
-      file.path !== undefined &&
-      (typeof file.path !== "string" || file.path.trim() === "")
+      file["path"] !== undefined &&
+      (typeof file["path"] !== "string" || file["path"].trim() === "")
     )
       fail("agentsFile.path", "must be a non-empty path string");
     if (
-      file.existing !== undefined &&
-      !["leave", "append"].includes(String(file.existing))
+      file["existing"] !== undefined &&
+      !["leave", "append"].includes(String(file["existing"]))
     )
       fail("agentsFile.existing", 'must be "leave" or "append"');
   }
-  if (value.secrets !== undefined) {
-    if (!Array.isArray(value.secrets)) fail("secrets", "must be an array");
+  if (value["secrets"] !== undefined) {
+    if (!Array.isArray(value["secrets"])) fail("secrets", "must be an array");
     const seen = new Set<string>();
-    value.secrets.forEach((secret: unknown, i: number) => {
+    value["secrets"].forEach((secret: unknown, i: number) => {
       const at = `secrets[${i}]`;
       if (!isObject(secret)) fail(at, "must be an object");
       if (
-        typeof secret.variable !== "string" ||
-        !identifier.test(secret.variable)
+        typeof secret["variable"] !== "string" ||
+        !identifier.test(secret["variable"])
       )
         fail(`${at}.variable`, "must be an environment variable name");
-      if (seen.has(secret.variable))
-        fail(`${at}.variable`, `${secret.variable} is declared twice`);
-      seen.add(secret.variable);
-      if (typeof secret.value !== "string")
+      if (seen.has(secret["variable"]))
+        fail(`${at}.variable`, `${secret["variable"]} is declared twice`);
+      seen.add(secret["variable"]);
+      if (typeof secret["value"] !== "string")
         fail(`${at}.value`, "must be a string");
-      if (secret.scope === "command") {
+      if (secret["scope"] === "command") {
         if (
-          !Array.isArray(secret.commands) ||
-          secret.commands.length === 0 ||
-          !secret.commands.every(
+          !Array.isArray(secret["commands"]) ||
+          secret["commands"].length === 0 ||
+          !secret["commands"].every(
             (c) => typeof c === "string" && commandWord.test(c),
           )
         )
           fail(`${at}.commands`, "must list at least one command name");
-      } else if (secret.scope !== "shell")
+      } else if (secret["scope"] !== "shell")
         fail(`${at}.scope`, 'must be "command" or "shell"');
     });
   }
-  if (value.repositories !== undefined) {
-    if (!Array.isArray(value.repositories))
+  if (value["repositories"] !== undefined) {
+    if (!Array.isArray(value["repositories"]))
       fail("repositories", "must be an array");
     const names = new Set<string>();
-    value.repositories.forEach((repo: unknown, i: number) => {
+    value["repositories"].forEach((repo: unknown, i: number) => {
       const at = `repositories[${i}]`;
       if (!isObject(repo)) fail(at, "must be an object");
-      if (typeof repo.name !== "string" || !repoName.test(repo.name))
+      if (typeof repo["name"] !== "string" || !repoName.test(repo["name"]))
         fail(`${at}.name`, "is not a valid name");
-      if (names.has(repo.name))
-        fail(`${at}.name`, `${repo.name} is registered twice`);
-      names.add(repo.name);
-      if (typeof repo.source !== "string" || !repo.source)
+      if (names.has(repo["name"]))
+        fail(`${at}.name`, `${repo["name"]} is registered twice`);
+      names.add(repo["name"]);
+      if (typeof repo["source"] !== "string" || !repo["source"])
         fail(`${at}.source`, "must be a string");
-      if (repo.path !== undefined && typeof repo.path !== "string")
+      if (repo["path"] !== undefined && typeof repo["path"] !== "string")
         fail(`${at}.path`, "must be a string");
     });
   }
@@ -1311,28 +1315,29 @@ export function validateFacts(value: unknown): asserts value is Facts {
     throw new Error(`Facts file: ${m}`);
   }
   if (!isObject(value)) bad("must be a JSON object");
-  if (!member(platforms, value.platform))
+  if (!member(platforms, value["platform"]))
     bad(`platform must be one of ${platforms.join(", ")}`);
   if (
-    !Array.isArray(value.distro) ||
-    !value.distro.every((d) => typeof d === "string")
+    !Array.isArray(value["distro"]) ||
+    !value["distro"].every((d) => typeof d === "string")
   )
     bad("distro must be an array of strings");
-  if (typeof value.omarchy !== "boolean") bad("omarchy must be true or false");
-  if (typeof value.hostname !== "string") bad("hostname must be a string");
-  if (typeof value.machine !== "string") bad("machine must be a string");
+  if (typeof value["omarchy"] !== "boolean")
+    bad("omarchy must be true or false");
+  if (typeof value["hostname"] !== "string") bad("hostname must be a string");
+  if (typeof value["machine"] !== "string") bad("machine must be a string");
   if (
-    value.commands !== undefined &&
-    (!Array.isArray(value.commands) ||
-      !value.commands.every((c) => typeof c === "string"))
+    value["commands"] !== undefined &&
+    (!Array.isArray(value["commands"]) ||
+      !value["commands"].every((c) => typeof c === "string"))
   )
     bad("commands must be an array of strings");
 }
 
 export function factSource(ctx: Context): FactSource {
-  const PATH = ctx.env.PATH ?? "";
+  const PATH = ctx.env["PATH"] ?? "";
   const probes = new Map<string, boolean>();
-  const fake = ctx.env.WORKSHOP_FACTS;
+  const fake = ctx.env["WORKSHOP_FACTS"];
   if (fake) {
     const facts: unknown = JSON.parse(readFileSync(fake, "utf8"));
     validateFacts(facts);
@@ -1401,7 +1406,7 @@ export function containerMatches(listing: string, wanted: string): boolean {
 }
 
 function containerRunning(ctx: Context, name: string): boolean {
-  const PATH = ctx.env.PATH ?? "";
+  const PATH = ctx.env["PATH"] ?? "";
   for (const runtime of ["docker", "podman"]) {
     if (!Bun.which(runtime, { PATH })) continue;
     try {
@@ -1423,7 +1428,7 @@ function containerRunning(ctx: Context, name: string): boolean {
 const sbinDirectories = ["/usr/sbin", "/sbin", "/usr/local/sbin"];
 
 function serviceInstalled(ctx: Context, name: string): boolean {
-  const PATH = [ctx.env.PATH ?? "", ...sbinDirectories].join(delimiter);
+  const PATH = [ctx.env["PATH"] ?? "", ...sbinDirectories].join(delimiter);
   if (Bun.which(name, { PATH })) return true;
   if (ctx.platform !== "linux" && ctx.platform !== "wsl") return false;
   try {
@@ -1512,19 +1517,19 @@ export function validateSelector(
   origin: Origin,
   at = "selector",
 ): asserts value is Selector {
-  if (!isObject(value) || !member(selectorKinds, value.kind))
+  if (!isObject(value) || !member(selectorKinds, value["kind"]))
     fail(at, `must be a Selector ({ kind: ${selectorKinds.join(" | ")} })`);
   const str = (key: string) => {
     if (typeof value[key] !== "string" || !value[key])
       fail(`${at}.${key}`, "must be a non-empty string");
   };
-  const kind = value.kind as Selector["kind"];
+  const kind = value["kind"] as Selector["kind"];
   switch (kind) {
     case "always":
     case "omarchy":
       return;
     case "platform":
-      if (!member(platforms, value.is))
+      if (!member(platforms, value["is"]))
         fail(`${at}.is`, `must be one of ${platforms.join(", ")}`);
       return;
     case "distro":
@@ -1534,15 +1539,15 @@ export function validateSelector(
     case "service":
       str("name");
       if (
-        value.state !== undefined &&
-        value.state !== "installed" &&
-        value.state !== "running"
+        value["state"] !== undefined &&
+        value["state"] !== "installed" &&
+        value["state"] !== "running"
       )
         fail(`${at}.state`, "must be installed or running");
       return;
     case "container":
       str("name");
-      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(String(value.name)))
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(String(value["name"])))
         fail(`${at}.name`, "must be a container or image name");
       return;
     case "exists":
@@ -1550,7 +1555,7 @@ export function validateSelector(
       return;
     case "env":
       str("name");
-      if (value.equals !== undefined && typeof value.equals !== "string")
+      if (value["equals"] !== undefined && typeof value["equals"] !== "string")
         fail(`${at}.equals`, "must be a string");
       return;
     case "hostname":
@@ -1562,19 +1567,19 @@ export function validateSelector(
       return str("is");
     case "machine":
       str("fingerprint");
-      if (!/^[0-9a-f]{16}$/i.test(String(value.fingerprint)))
+      if (!/^[0-9a-f]{16}$/i.test(String(value["fingerprint"])))
         fail(`${at}.fingerprint`, "must be 16 hex digits from workshop whoami");
       return;
     case "all":
     case "any":
-      if (!Array.isArray(value.of) || value.of.length === 0)
+      if (!Array.isArray(value["of"]) || value["of"].length === 0)
         fail(`${at}.of`, "must list at least one selector");
-      (value.of as unknown[]).forEach((s, i) =>
+      (value["of"] as unknown[]).forEach((s, i) =>
         validateSelector(s, origin, `${at}.of[${i}]`),
       );
       return;
     case "not":
-      return validateSelector(value.selector, origin, `${at}.selector`);
+      return validateSelector(value["selector"], origin, `${at}.selector`);
     default:
       assertNever(kind);
   }
@@ -1587,9 +1592,9 @@ export function validateHooks(
   if (!Array.isArray(value)) fail("hooks", "must be an array");
   value.forEach((hook: unknown, i: number) => {
     const at = `hooks[${i}]`;
-    if (!isObject(hook) || !member(hookKinds, hook.kind))
+    if (!isObject(hook) || !member(hookKinds, hook["kind"]))
       fail(at, `must be a Hook ({ kind: ${hookKinds.join(" | ")} })`);
-    const kind = hook.kind as Hook["kind"];
+    const kind = hook["kind"] as Hook["kind"];
     const argv = (key: string) => {
       const v = hook[key];
       if (
@@ -1602,69 +1607,71 @@ export function validateHooks(
     switch (kind) {
       case "file":
       case "block":
-        if (typeof hook.path !== "string" || !hook.path)
+        if (typeof hook["path"] !== "string" || !hook["path"])
           fail(`${at}.path`, "must be a path");
-        if (typeof hook.content !== "string")
+        if (typeof hook["content"] !== "string")
           fail(`${at}.content`, "must be a string");
-        if (kind === "file" && hook.mode !== undefined) {
+        if (kind === "file" && hook["mode"] !== undefined) {
           if (
-            typeof hook.mode !== "number" ||
-            !Number.isInteger(hook.mode) ||
-            hook.mode < 0 ||
-            hook.mode > 0o777
+            typeof hook["mode"] !== "number" ||
+            !Number.isInteger(hook["mode"]) ||
+            hook["mode"] < 0 ||
+            hook["mode"] > 0o777
           )
             fail(`${at}.mode`, "must be a file mode such as 0o644");
         }
         if (
           kind === "block" &&
-          hook.comment !== undefined &&
-          !member(hookComments, hook.comment)
+          hook["comment"] !== undefined &&
+          !member(hookComments, hook["comment"])
         )
           fail(`${at}.comment`, `must be one of ${hookComments.join(" ")}`);
         if (
           kind === "block" &&
-          hook.within !== undefined &&
-          hook.within !== "object"
+          hook["within"] !== undefined &&
+          hook["within"] !== "object"
         )
           fail(`${at}.within`, 'must be "object"');
         return;
       case "command": {
-        if (!["before-apply", "after-apply"].includes(String(hook.phase)))
+        if (!["before-apply", "after-apply"].includes(String(hook["phase"])))
           fail(`${at}.phase`, 'must be "before-apply" or "after-apply"');
         argv("run");
         argv("unless");
-        if (hook.cwd !== undefined && typeof hook.cwd !== "string")
+        if (hook["cwd"] !== undefined && typeof hook["cwd"] !== "string")
           fail(`${at}.cwd`, "must be a path");
-        if (hook.env === undefined) return;
-        const env = hook.env;
+        if (hook["env"] === undefined) return;
+        const env = hook["env"];
         if (!isObject(env)) fail(`${at}.env`, "must be an object");
         if (
-          env.pass !== undefined &&
-          env.pass !== "all" &&
+          env["pass"] !== undefined &&
+          env["pass"] !== "all" &&
           !(
-            Array.isArray(env.pass) &&
-            env.pass.every((n) => typeof n === "string" && identifier.test(n))
+            Array.isArray(env["pass"]) &&
+            env["pass"].every(
+              (n) => typeof n === "string" && identifier.test(n),
+            )
           )
         )
           fail(`${at}.env.pass`, 'must be "all" or variable names');
-        if (env.set !== undefined) {
-          if (!isObject(env.set)) fail(`${at}.env.set`, "must be an object");
-          for (const [k, v] of Object.entries(env.set))
+        if (env["set"] !== undefined) {
+          if (!isObject(env["set"])) fail(`${at}.env.set`, "must be an object");
+          for (const [k, v] of Object.entries(env["set"]))
             if (!identifier.test(k) || typeof v !== "string")
               fail(
                 `${at}.env.set.${k}`,
                 "must map a variable name to a string",
               );
         }
-        if (env.secrets !== undefined) {
+        if (env["secrets"] !== undefined) {
           if (origin === "repo")
             fail(
               `${at}.env.secrets`,
               "only private profiles may pass secrets to commands",
             );
           if (
-            !Array.isArray(env.secrets) ||
-            !env.secrets.every(
+            !Array.isArray(env["secrets"]) ||
+            !env["secrets"].every(
               (n) => typeof n === "string" && identifier.test(n),
             )
           )
@@ -1684,16 +1691,16 @@ function validateRecommends(value: unknown): Recommendation[] {
   return value.map((item, i) => {
     if (
       !isObject(item) ||
-      typeof item.tool !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(item.tool) ||
-      typeof item.why !== "string" ||
-      !item.why
+      typeof item["tool"] !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(item["tool"]) ||
+      typeof item["why"] !== "string" ||
+      !item["why"]
     )
       fail(
         `recommends[${i}]`,
         "must be { tool: a command name, why: a short reason }",
       );
-    return { tool: item.tool, why: item.why };
+    return { tool: item["tool"], why: item["why"] };
   });
 }
 
@@ -1716,11 +1723,11 @@ function validateAbout(value: unknown): ProfileAbout | undefined {
 const packageName = /^[A-Za-z0-9][A-Za-z0-9._+@:-]*$/;
 function validateInstall(value: unknown): ProfileInstall | undefined {
   if (value === undefined) return undefined;
-  if (!isObject(value) || !isObject(value.packages))
+  if (!isObject(value) || !isObject(value["packages"]))
     fail("install", "must be { packages: { <manager>: [names] }, note? }");
   const packages: ProfileInstall["packages"] = {};
   for (const [manager, names] of Object.entries(
-    value.packages as Record<string, unknown>,
+    value["packages"] as Record<string, unknown>,
   )) {
     if (!(packageManagers as readonly string[]).includes(manager))
       fail(
@@ -1738,14 +1745,14 @@ function validateInstall(value: unknown): ProfileInstall | undefined {
       );
     packages[manager as PackageManager] = names as string[];
   }
-  if (value.note !== undefined && typeof value.note !== "string")
+  if (value["note"] !== undefined && typeof value["note"] !== "string")
     fail("install.note", "must be a string");
   for (const key of Object.keys(value))
     if (!["packages", "note"].includes(key))
       fail(`install.${key}`, "is not packages or note");
   return {
     packages,
-    ...(typeof value.note === "string" ? { note: value.note } : {}),
+    ...(typeof value["note"] === "string" ? { note: value["note"] } : {}),
   };
 }
 
@@ -1792,25 +1799,25 @@ function validateCommandGroup(value: unknown): CommandGroup {
     fail("commands.group", "must be lowercase letters, digits and dashes");
   if (coreRoots().has(group))
     fail("commands.group", `${group} is a core command; pick another name`);
-  if (!isObject(value.effects) || !Object.keys(value.effects).length)
+  if (!isObject(value["effects"]) || !Object.keys(value["effects"]).length)
     fail("commands.effects", "must map each leaf command to its effect");
-  for (const [leaf, effect] of Object.entries(value.effects))
+  for (const [leaf, effect] of Object.entries(value["effects"]))
     if (!member(effectKinds, effect))
       fail(
         `commands.effects.${leaf || '""'}`,
         `must be one of ${effectKinds.join(", ")}`,
       );
-  if (typeof value.load !== "function")
+  if (typeof value["load"] !== "function")
     fail("commands.load", "must be a function returning import(...)");
-  if (value.advice !== undefined && typeof value.advice !== "string")
+  if (value["advice"] !== undefined && typeof value["advice"] !== "string")
     fail("commands.advice", "must be a string");
   return {
     group,
     summary: text("summary"),
-    effects: value.effects as Record<string, Effect>,
+    effects: value["effects"] as Record<string, Effect>,
     activatesWhen: text("activatesWhen"),
-    ...(value.advice ? { advice: value.advice as string } : {}),
-    load: value.load as CommandGroup["load"],
+    ...(value["advice"] ? { advice: value["advice"] as string } : {}),
+    load: value["load"] as CommandGroup["load"],
   };
 }
 
@@ -1864,24 +1871,24 @@ async function loadProfileDir(
             key,
             "is not a profile export (use selector, config, hooks, commands, recommends, about, install)",
           );
-      validateSelector(module.selector, origin);
-      const config = module.config ?? {};
+      validateSelector(module["selector"], origin);
+      const config = module["config"] ?? {};
       validateConfig(config);
       if (config.secrets !== undefined)
         fail("config.secrets", "secrets belong only in workshop.conf.ts");
-      const hooks = module.hooks ?? [];
+      const hooks = module["hooks"] ?? [];
       validateHooks(hooks, origin);
-      const recommends = validateRecommends(module.recommends);
-      const about = validateAbout(module.about);
+      const recommends = validateRecommends(module["recommends"]);
+      const about = validateAbout(module["about"]);
       if (origin === "repo" && !about)
         fail("about", "is required in a repo profile (see profile catalog)");
-      const install = validateInstall(module.install);
+      const install = validateInstall(module["install"]);
       const commands =
-        module.commands === undefined
+        module["commands"] === undefined
           ? undefined
-          : validateCommandGroup(module.commands);
+          : validateCommandGroup(module["commands"]);
       if (
-        hasServiceSelector(module.selector as Selector) &&
+        hasServiceSelector(module["selector"] as Selector) &&
         (Object.keys(config).length || hooks.length)
       )
         fail(
@@ -1892,7 +1899,7 @@ async function loadProfileDir(
         id,
         origin,
         file: path,
-        selector: module.selector as Selector,
+        selector: module["selector"] as Selector,
         config,
         hooks,
         ...(commands ? { commands } : {}),
@@ -2209,7 +2216,7 @@ async function planPosh(
 ): Promise<Step | undefined> {
   const prompt = config.prompt ?? { kind: "oh-my-posh" };
   if (prompt.kind !== "oh-my-posh" || prompt.install === false) return;
-  if (Bun.which("oh-my-posh", { PATH: ctx.env.PATH ?? "" })) return;
+  if (Bun.which("oh-my-posh", { PATH: ctx.env["PATH"] ?? "" })) return;
   const target = poshTarget();
   if (!target) return;
   const asset = ohMyPosh.assets[target];
@@ -2242,7 +2249,7 @@ export function miseTarget(
 }
 
 function miseOnPath(ctx: Context): string | undefined {
-  return Bun.which("mise", { PATH: ctx.env.PATH ?? "" }) ?? undefined;
+  return Bun.which("mise", { PATH: ctx.env["PATH"] ?? "" }) ?? undefined;
 }
 
 /** The mise this machine uses: one already on PATH, else workshop's pinned copy. */
@@ -2308,7 +2315,7 @@ export function miseMissing(
       const entries = listed[name];
       return !(
         Array.isArray(entries) &&
-        entries.some((e) => isObject(e) && e.installed === true)
+        entries.some((e) => isObject(e) && e["installed"] === true)
       );
     });
   } catch {
@@ -2470,7 +2477,7 @@ export function rcBlock(ctx: Context, shell: Shell): string {
 }
 
 function forcedShells(ctx: Context): Shell[] | undefined {
-  const forced = ctx.env.WORKSHOP_SHELLS;
+  const forced = ctx.env["WORKSHOP_SHELLS"];
   if (!forced) return undefined;
   return forced
     .split(",")
@@ -2481,7 +2488,7 @@ function forcedShells(ctx: Context): Shell[] | undefined {
 function detectedShells(ctx: Context): Shell[] {
   const forced = forcedShells(ctx);
   if (forced) return forced;
-  const PATH = ctx.env.PATH ?? "";
+  const PATH = ctx.env["PATH"] ?? "";
   return shells.filter((shell) => {
     const found = Bun.which(shell, { PATH });
     // WSL's launcher in System32 is not a bash for Windows-side startup files.
@@ -2519,7 +2526,7 @@ function rcFile(ctx: Context, shell: Shell): string {
     case "bash":
       return join(ctx.home, ".bashrc");
     case "zsh":
-      return join(ctx.env.ZDOTDIR || ctx.home, ".zshrc");
+      return join(ctx.env["ZDOTDIR"] || ctx.home, ".zshrc");
     case "fish":
       return join(
         xdg(ctx.env, ctx.home, "XDG_CONFIG_HOME", ".config"),
@@ -2923,14 +2930,14 @@ export async function plan(
   // Teach zoxide where your registered checkouts are, so z finds them at once.
   const seed: Step[] = [];
   if (
-    config.tools?.zoxide !== false &&
+    config.tools?.["zoxide"] !== false &&
     (toolManagerOn(config) ||
-      Bun.which("zoxide", { PATH: ctx.env.PATH ?? "" })) &&
+      Bun.which("zoxide", { PATH: ctx.env["PATH"] ?? "" })) &&
     !runningUnderAgent(ctx.env)
   ) {
     const zoxide =
       Bun.which("zoxide", {
-        PATH: [ctx.env.PATH ?? "", ctx.miseShims].join(delimiter),
+        PATH: [ctx.env["PATH"] ?? "", ctx.miseShims].join(delimiter),
       }) ?? join(ctx.miseShims, isWindows ? "zoxide.exe" : "zoxide");
     for (const repo of config.repositories ?? []) {
       const path = repoPath(ctx, config, repo);
@@ -2997,7 +3004,7 @@ export function claudeSettings(
   if (!isObject(current))
     throw new Error("Claude Code settings.json must hold a JSON object.");
   const sandboxOff =
-    isObject(current.sandbox) && current.sandbox.enabled === false;
+    isObject(current["sandbox"]) && current["sandbox"]["enabled"] === false;
   const defaults: JsonObject = {
     permissions: { defaultMode: "acceptEdits" },
     ...(sandboxOff
@@ -3020,15 +3027,16 @@ export function claudeSettings(
 export function codexConfig(previous: string | undefined): string | undefined {
   const text = previous ?? "";
   const current = Bun.TOML.parse(text) as JsonObject;
-  if (current.default_permissions !== undefined) return previous; // profile-based setup: leave alone
+  if (current["default_permissions"] !== undefined) return previous; // profile-based setup: leave alone
   const add: string[] = [];
-  if (current.approval_policy === undefined)
+  if (current["approval_policy"] === undefined)
     add.push('approval_policy = "never"');
-  if (current.sandbox_mode === undefined)
+  if (current["sandbox_mode"] === undefined)
     add.push('sandbox_mode = "workspace-write"');
-  const mode = current.sandbox_mode ?? "workspace-write";
+  const mode = current["sandbox_mode"] ?? "workspace-write";
   const table =
-    mode === "workspace-write" && current.sandbox_workspace_write === undefined;
+    mode === "workspace-write" &&
+    current["sandbox_workspace_write"] === undefined;
   if (!add.length && !table) return previous;
   let next = add.length
     ? `# workshop defaults: fills unset keys only\n${add.join("\n")}\n\n${text}`
@@ -3074,9 +3082,9 @@ async function planAtuin(
   ctx: Context,
   config: WorkshopConfig,
 ): Promise<Step[]> {
-  if (config.tools?.atuin === false) return [];
+  if (config.tools?.["atuin"] === false) return [];
   const path = join(
-    ctx.env.ATUIN_CONFIG_DIR || join(xdgConfigHome(ctx), "atuin"),
+    ctx.env["ATUIN_CONFIG_DIR"] || join(xdgConfigHome(ctx), "atuin"),
     "config.toml",
   );
   const previous = await readText(path);
@@ -3201,9 +3209,9 @@ async function planAgentDefaults(
   config: WorkshopConfig,
 ): Promise<Step[]> {
   const steps: Step[] = [];
-  const PATH = ctx.env.PATH ?? "";
-  const claudeDir = ctx.env.CLAUDE_CONFIG_DIR || join(ctx.home, ".claude");
-  const codexDir = ctx.env.CODEX_HOME || join(ctx.home, ".codex");
+  const PATH = ctx.env["PATH"] ?? "";
+  const claudeDir = ctx.env["CLAUDE_CONFIG_DIR"] || join(ctx.home, ".claude");
+  const codexDir = ctx.env["CODEX_HOME"] || join(ctx.home, ".codex");
   const want = (agent: "claude" | "codex", dir: string) =>
     (config.agents?.[agent]?.kind ?? "defaults") === "defaults" &&
     (!!Bun.which(agent, { PATH }) || existsSyncDir(dir));
@@ -3413,14 +3421,14 @@ export const agentVariables = [
 
 /** True when an AI agent is driving this shell, so output should stay plain and parseable. */
 export function runningUnderAgent(env: Env): boolean {
-  if (env.WORKSHOP_AGENT === "0") return false;
+  if (env["WORKSHOP_AGENT"] === "0") return false;
   return detectedAgent(env);
 }
 
 /** Like runningUnderAgent, but WORKSHOP_AGENT=0 can't hide an agent: used where it would matter. */
 export function detectedAgent(env: Env): boolean {
   return (
-    env.WORKSHOP_AGENT === "1" || agentVariables.some((name) => !!env[name])
+    env["WORKSHOP_AGENT"] === "1" || agentVariables.some((name) => !!env[name])
   );
 }
 
@@ -3431,7 +3439,7 @@ export function shellOps(
   fonts?: FontWord,
 ): ShellOp[] {
   const ops: ShellOp[] = [];
-  const bunBin = join(ctx.env.BUN_INSTALL || join(ctx.home, ".bun"), "bin");
+  const bunBin = join(ctx.env["BUN_INSTALL"] || join(ctx.home, ".bun"), "bin");
   for (const directory of [
     ...(config.path ?? []).map((p) => expandHome(ctx, p)).reverse(),
     bunBin,
@@ -3478,7 +3486,7 @@ export function shellOps(
   // first and attaches last, as its docs ask.
   if (shell === "bash" && !agent) ops.push({ kind: "ble", phase: "load" });
   if (toolManagerOn(config)) ops.push({ kind: "mise", binary: ctx.miseBinary });
-  if (config.tools?.direnv !== false) ops.push({ kind: "direnv" });
+  if (config.tools?.["direnv"] !== false) ops.push({ kind: "direnv" });
   if (agent)
     for (const [name, value] of [
       ["GIT_PAGER", "cat"],
@@ -3486,7 +3494,7 @@ export function shellOps(
       ["GIT_TERMINAL_PROMPT", "0"],
     ] as const)
       ops.push({ kind: "env-default", name, value });
-  if (config.tools?.eza !== false && !agent)
+  if (config.tools?.["eza"] !== false && !agent)
     ops.push({
       kind: "eza",
       icons: fonts !== "missing",
@@ -3507,11 +3515,12 @@ export function shellOps(
   }
   // zoxide's `z`, `zi` and `cdz`; `cd` itself is left alone. Not for agents: a
   // jumping cd makes their runs unpredictable.
-  if (config.tools?.zoxide !== false && !agent) ops.push({ kind: "zoxide" });
+  if (config.tools?.["zoxide"] !== false && !agent)
+    ops.push({ kind: "zoxide" });
   // fzf's Ctrl-T and Alt-C pickers, then Atuin's Ctrl-R (loaded later, so it wins
   // the key). Atuin keeps the up arrow's stock behavior. None of it for agents.
-  if (config.tools?.fzf !== false && !agent) ops.push({ kind: "fzf" });
-  if (config.tools?.atuin !== false && !agent) ops.push({ kind: "atuin" });
+  if (config.tools?.["fzf"] !== false && !agent) ops.push({ kind: "fzf" });
+  if (config.tools?.["atuin"] !== false && !agent) ops.push({ kind: "atuin" });
   if (!agent) {
     if (shell === "zsh") ops.push({ kind: "zsh-plugins" });
     if (shell === "pwsh") ops.push({ kind: "psreadline" });
@@ -3996,7 +4005,7 @@ async function execWithSecrets(ctx: Context, argv: string[]): Promise<number> {
       )
     )
       env[secret.variable] = secret.value;
-  const executable = Bun.which(command, { PATH: env.PATH ?? "" });
+  const executable = Bun.which(command, { PATH: env["PATH"] ?? "" });
   if (!executable) {
     console.error(`workshop exec: ${command} is not on PATH.`);
     return 127;
@@ -4626,7 +4635,7 @@ const tools: Tool[] = [
 ];
 
 function detectManager(ctx: Context): PackageManager | undefined {
-  const PATH = ctx.env.PATH ?? "";
+  const PATH = ctx.env["PATH"] ?? "";
   let release: OsRelease | undefined;
   try {
     release = parseOsRelease(readFileSync("/etc/os-release", "utf8"));
@@ -4707,8 +4716,8 @@ export function githubSignedIn(ctx: Context): boolean {
   for (const name of ["GH_TOKEN", "GITHUB_TOKEN"])
     if (ctx.env[name]) return true;
   const dir =
-    ctx.env.GH_CONFIG_DIR && isAbsolute(ctx.env.GH_CONFIG_DIR)
-      ? ctx.env.GH_CONFIG_DIR
+    ctx.env["GH_CONFIG_DIR"] && isAbsolute(ctx.env["GH_CONFIG_DIR"])
+      ? ctx.env["GH_CONFIG_DIR"]
       : join(xdgConfigHome(ctx), "gh");
   try {
     return readFileSync(join(dir, "hosts.yml"), "utf8").includes("github.com");
@@ -4723,7 +4732,7 @@ function xdgConfigHome(ctx: Context): string {
 
 /** Authoritative check, used by doctor: asks gh for a token without printing it. */
 function ghHasToken(gh: string, env: Env): boolean {
-  if (env.GH_TOKEN || env.GITHUB_TOKEN) return true;
+  if (env["GH_TOKEN"] || env["GITHUB_TOKEN"]) return true;
   try {
     return (
       Bun.spawnSync([gh, "auth", "token"], {
@@ -4748,7 +4757,7 @@ async function doctor(ctx: Context): Promise<{
   manager?: PackageManager | undefined;
 }> {
   const checks: Check[] = [];
-  const envPath = ctx.env.PATH ?? "";
+  const envPath = ctx.env["PATH"] ?? "";
   // Tools mise installs are found through its shims, as in an activated shell.
   const PATH = [ctx.miseShims, envPath].join(delimiter);
   checks.push({
@@ -4853,7 +4862,7 @@ async function doctor(ctx: Context): Promise<{
   }
 
   // Fish-style extras in zsh: say so when a plugin isn't installed.
-  if (basename(ctx.env.SHELL ?? "") === "zsh")
+  if (basename(ctx.env["SHELL"] ?? "") === "zsh")
     for (const plugin of zshPlugins) {
       const here = zshPluginFiles(plugin, ctx.home).find((f) => existsSync(f));
       checks.push({
@@ -4916,7 +4925,7 @@ async function doctor(ctx: Context): Promise<{
   }
 
   // Over SSH: always say how you got in, and point at keys when it was not one.
-  if (ctx.env.SSH_CONNECTION) {
+  if (ctx.env["SSH_CONNECTION"]) {
     const session = await detectSession(ctx);
     if (session.kind === "ssh") {
       const copy: NextStep = {
@@ -5024,9 +5033,9 @@ export function exposeAuthInfoAdvice(
 
 /** Which shell the user is probably in, for the one-line reload command. */
 export function guessShell(env: Env): Shell {
-  const name = basename(env.SHELL ?? "").replace(/\.exe$/, "");
+  const name = basename(env["SHELL"] ?? "").replace(/\.exe$/, "");
   if (member(shells, name)) return name;
-  return isWindows || env.PSModulePath ? "pwsh" : "bash";
+  return isWindows || env["PSModulePath"] ? "pwsh" : "bash";
 }
 
 /** A child process can't change its parent shell: the workshop function does it, or we say how. */
@@ -5045,7 +5054,7 @@ export function reloadCommand(shell: Shell): string {
 }
 
 function reloadAdvice(ctx: Context): void {
-  if (ctx.env.WORKSHOP_RELOAD === "1") {
+  if (ctx.env["WORKSHOP_RELOAD"] === "1") {
     say("🔄 Reloading workshop in this shell...", "action");
     return;
   }
@@ -5090,10 +5099,13 @@ async function planUninstall(ctx: Context, purge: boolean): Promise<Removal[]> {
       blockFiles.push([rcFile(ctx, shell), `${shell} startup`]);
   }
   blockFiles.push([
-    join(ctx.env.CLAUDE_CONFIG_DIR || join(ctx.home, ".claude"), "CLAUDE.md"),
+    join(
+      ctx.env["CLAUDE_CONFIG_DIR"] || join(ctx.home, ".claude"),
+      "CLAUDE.md",
+    ),
     "Claude Code guidance",
   ]);
-  const codexDir = ctx.env.CODEX_HOME || join(ctx.home, ".codex");
+  const codexDir = ctx.env["CODEX_HOME"] || join(ctx.home, ".codex");
   blockFiles.push(
     [join(codexDir, "AGENTS.md"), "Codex guidance"],
     [join(codexDir, "AGENTS.override.md"), "Codex guidance"],
@@ -5342,7 +5354,8 @@ export type SignIn = {
 
 /** Offline and secret-free: reads exit codes and file presence, never tokens. */
 export function signIns(ctx: Context): SignIn[] {
-  const has = (name: string) => !!Bun.which(name, { PATH: ctx.env.PATH ?? "" });
+  const has = (name: string) =>
+    !!Bun.which(name, { PATH: ctx.env["PATH"] ?? "" });
   const codex = has("codex");
   return [
     {
@@ -5468,7 +5481,7 @@ export const agentNames = ["claude", "codex"] as const;
 
 async function agentStatus(ctx: Context, json: boolean): Promise<void> {
   const report = agentNames.map((name) => {
-    const binary = Bun.which(name, { PATH: ctx.env.PATH ?? "" });
+    const binary = Bun.which(name, { PATH: ctx.env["PATH"] ?? "" });
     return {
       agent: name,
       installed: !!binary,
@@ -5534,7 +5547,7 @@ async function agentStart(
     throw new UsageError(
       "An agent is already driving this shell; start the next one from your own terminal.",
     );
-  const binary = Bun.which(agent, { PATH: ctx.env.PATH ?? "" });
+  const binary = Bun.which(agent, { PATH: ctx.env["PATH"] ?? "" });
   if (!binary)
     throw new UsageError(
       `${agent} is not installed. See: workshop agent status, and workshop signin for signing in.`,
@@ -5776,9 +5789,9 @@ async function readReceipt(ctx: Context): Promise<Receipt | undefined> {
   try {
     const parsed: unknown = JSON.parse(text);
     return isObject(parsed) &&
-      typeof parsed.revision === "string" &&
-      typeof parsed.checkout === "string"
-      ? { revision: parsed.revision, checkout: parsed.checkout }
+      typeof parsed["revision"] === "string" &&
+      typeof parsed["checkout"] === "string"
+      ? { revision: parsed["revision"], checkout: parsed["checkout"] }
       : undefined;
   } catch {
     return undefined;
@@ -5972,7 +5985,7 @@ const staleRunMs = 10 * 60 * 1000;
 function isUpdateCheck(v: unknown): v is UpdateCheck {
   if (!isObject(v)) return false;
   const str = (k: string) => typeof v[k] === "string";
-  switch (v.kind) {
+  switch (v["kind"]) {
     case "never":
       return true;
     case "running":
@@ -5982,7 +5995,7 @@ function isUpdateCheck(v: unknown): v is UpdateCheck {
         str("at") &&
         str("ref") &&
         str("latest") &&
-        (v.installed === undefined || str("installed"))
+        (v["installed"] === undefined || str("installed"))
       );
     case "failed":
       return str("at") && str("ref") && str("error");
@@ -6041,19 +6054,20 @@ export async function readState(ctx: Context): Promise<State> {
     const v: unknown = JSON.parse((await readText(ctx.stateFile)) ?? "");
     if (
       isObject(v) &&
-      v.version === 1 &&
-      (v.doctorRanFor === undefined || typeof v.doctorRanFor === "string") &&
-      (v.githubReminderAt === undefined ||
-        typeof v.githubReminderAt === "string") &&
-      (v.sshHintFor === undefined || typeof v.sshHintFor === "string") &&
-      (v.trusted === undefined ||
-        (isObject(v.trusted) &&
-          Object.values(v.trusted).every((h) => typeof h === "string"))) &&
-      (v.fonts === undefined ||
-        (isObject(v.fonts) &&
-          member(fontWords, v.fonts.kind) &&
-          typeof v.fonts.at === "string")) &&
-      isUpdateCheck(v.update)
+      v["version"] === 1 &&
+      (v["doctorRanFor"] === undefined ||
+        typeof v["doctorRanFor"] === "string") &&
+      (v["githubReminderAt"] === undefined ||
+        typeof v["githubReminderAt"] === "string") &&
+      (v["sshHintFor"] === undefined || typeof v["sshHintFor"] === "string") &&
+      (v["trusted"] === undefined ||
+        (isObject(v["trusted"]) &&
+          Object.values(v["trusted"]).every((h) => typeof h === "string"))) &&
+      (v["fonts"] === undefined ||
+        (isObject(v["fonts"]) &&
+          member(fontWords, v["fonts"]["kind"]) &&
+          typeof v["fonts"]["at"] === "string")) &&
+      isUpdateCheck(v["update"])
     )
       return v as State;
   } catch {
@@ -6149,7 +6163,7 @@ async function checkForUpdate(
  * WORKSHOP_GREET=0 turns it off.
  */
 async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
-  if (ctx.env.WORKSHOP_GREET === "0") return;
+  if (ctx.env["WORKSHOP_GREET"] === "0") return;
   try {
     let state = await readState(ctx);
     const self = [process.execPath, "--no-env-file", import.meta.path];
@@ -6159,13 +6173,18 @@ async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
       await patchState(ctx, (st) => ({ ...st, doctorRanFor: cliVersion }));
       // The shell is about to get these PATH entries from the init code it
       // evaluates, so doctor sees the PATH the user will actually have.
-      const bunBin = join(ctx.env.BUN_INSTALL || join(ctx.home, ".bun"), "bin");
+      const bunBin = join(
+        ctx.env["BUN_INSTALL"] || join(ctx.home, ".bun"),
+        "bin",
+      );
       const color =
-        !!process.stderr.isTTY && !ctx.env.NO_COLOR && ctx.env.TERM !== "dumb";
+        !!process.stderr.isTTY &&
+        !ctx.env["NO_COLOR"] &&
+        ctx.env["TERM"] !== "dumb";
       const r = Bun.spawnSync([...self, "doctor"], {
         env: {
           ...ctx.env,
-          PATH: [ctx.binDir, bunBin, ctx.env.PATH ?? ""].join(delimiter),
+          PATH: [ctx.binDir, bunBin, ctx.env["PATH"] ?? ""].join(delimiter),
           ...(color ? { WORKSHOP_COLOR: "1", FORCE_COLOR: "1" } : {}),
         },
         stdin: "ignore",
@@ -6176,11 +6195,13 @@ async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
       process.stderr.write(r.stderr);
     }
     const tty =
-      !!process.stderr.isTTY && !ctx.env.NO_COLOR && ctx.env.TERM !== "dumb";
+      !!process.stderr.isTTY &&
+      !ctx.env["NO_COLOR"] &&
+      ctx.env["TERM"] !== "dumb";
     // Over SSH with a password: show how to copy a key, the same text as `workshop ssh copy`.
-    if (ctx.env.WORKSHOP_SSH_HINT !== "0" && ctx.env.SSH_CONNECTION) {
+    if (ctx.env["WORKSHOP_SSH_HINT"] !== "0" && ctx.env["SSH_CONNECTION"]) {
       const id = createHash("sha256")
-        .update(ctx.env.SSH_CONNECTION)
+        .update(ctx.env["SSH_CONNECTION"])
         .digest("hex")
         .slice(0, 16);
       if (state.sshHintFor !== id) {
@@ -6200,9 +6221,9 @@ async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
     // GitHub: remind about signing in, at most once a day, until it is done.
     const ghWanted =
       (toolManagerOn(config) &&
-        config.tools?.gh !== undefined &&
-        config.tools.gh !== false) ||
-      !!Bun.which("gh", { PATH: ctx.env.PATH ?? "" });
+        config.tools?.["gh"] !== undefined &&
+        config.tools["gh"] !== false) ||
+      !!Bun.which("gh", { PATH: ctx.env["PATH"] ?? "" });
     const lastReminder = Date.parse(state.githubReminderAt ?? "");
     if (
       ghWanted &&
@@ -6403,7 +6424,10 @@ const sshDir = (ctx: Context) => join(ctx.home, ".ssh");
 const authorizedKeysFile = (ctx: Context) =>
   join(sshDir(ctx), "authorized_keys");
 const sshUser = (ctx: Context) =>
-  ctx.env.USER || ctx.env.LOGNAME || ctx.env.USERNAME || userInfo().username;
+  ctx.env["USER"] ||
+  ctx.env["LOGNAME"] ||
+  ctx.env["USERNAME"] ||
+  userInfo().username;
 
 export async function authorizedKeys(ctx: Context): Promise<PublicKey[]> {
   return ((await readText(authorizedKeysFile(ctx))) ?? "")
@@ -6414,11 +6438,11 @@ export async function authorizedKeys(ctx: Context): Promise<PublicKey[]> {
 
 /** How this shell got here: local, or over SSH with a key or a password (best evidence first). */
 export async function detectSession(ctx: Context): Promise<SshSession> {
-  const c = parseSshConnection(ctx.env.SSH_CONNECTION);
+  const c = parseSshConnection(ctx.env["SSH_CONNECTION"]);
   if (!c) return { kind: "local" };
   const base = { kind: "ssh" as const, ...c };
-  const record = ctx.env.SSH_USER_AUTH
-    ? methodFromAuthInfo(await readText(ctx.env.SSH_USER_AUTH))
+  const record = ctx.env["SSH_USER_AUTH"]
+    ? methodFromAuthInfo(await readText(ctx.env["SSH_USER_AUTH"]))
     : undefined;
   if (record) return { ...base, method: record, evidence: "login-record" };
   const logged = methodFromLog(
@@ -6442,10 +6466,12 @@ export async function detectSession(ctx: Context): Promise<SshSession> {
 export function detectClientOs(
   env: Env,
 ): { os: ClientOs; evidence: string } | undefined {
-  const sent = (env.LC_WORKSHOP_OS ?? env.WORKSHOP_CLIENT_OS)?.toLowerCase();
+  const sent = (
+    env["LC_WORKSHOP_OS"] ?? env["WORKSHOP_CLIENT_OS"]
+  )?.toLowerCase();
   if (member(clientOses, sent))
     return { os: sent, evidence: "sent by the client's workshop" };
-  if (env.LC_TERMINAL === "iTerm2")
+  if (env["LC_TERMINAL"] === "iTerm2")
     return { os: "macos", evidence: "iTerm2 terminal" };
   return undefined;
 }
@@ -6765,7 +6791,7 @@ function sshTarget(
   const p = port === undefined ? undefined : Number(port);
   if (text !== undefined) return parseTarget(text, sshUser(ctx), p ?? 22);
   // On the server: the address the client used to reach this machine.
-  const c = parseSshConnection(ctx.env.SSH_CONNECTION);
+  const c = parseSshConnection(ctx.env["SSH_CONNECTION"]);
   if (c) return { user: sshUser(ctx), host: c.server, port: p ?? c.serverPort };
   let host = hostname();
   for (const list of Object.values(networkInterfaces()))
@@ -6885,7 +6911,7 @@ async function sshStatus(ctx: Context, json = false): Promise<void> {
   for (const k of keys)
     if (k.problem)
       rows.push({ check: "mode", status: "warn", detail: k.problem });
-  const agent = ctx.env.SSH_AUTH_SOCK;
+  const agent = ctx.env["SSH_AUTH_SOCK"];
   if (!agent) {
     rows.push({
       check: "agent",
@@ -7465,9 +7491,9 @@ async function importDirProfile(
   for (const key of Object.keys(module))
     if (!["selector", "config"].includes(key))
       fail(key, "is not a profile export (use selector, config)");
-  const selector = module.selector ?? { kind: "always" };
+  const selector = module["selector"] ?? { kind: "always" };
   validateSelector(selector, "private"); // yours alone: every selector is allowed
-  const raw = module.config ?? {};
+  const raw = module["config"] ?? {};
   if (!isObject(raw)) fail("config", "must be an object");
   const { onEnter, onLeave, ...rest } = raw;
   for (const key of Object.keys(rest))
@@ -7583,7 +7609,7 @@ async function profileLoad(ctx: Context, shellName: string): Promise<number> {
   const shell = member(shells, shellName) ? shellName : undefined;
   if (!shell || shell === "pwsh") return 0;
   try {
-    const starts = (ctx.env.WORKSHOP_DIRFILES ?? "")
+    const starts = (ctx.env["WORKSHOP_DIRFILES"] ?? "")
       .split("\n")
       .filter(Boolean);
     const start = starts.length
@@ -7602,7 +7628,9 @@ async function profileLoad(ctx: Context, shellName: string): Promise<number> {
       console.log = log;
     }
     const tty =
-      !!process.stderr.isTTY && !ctx.env.NO_COLOR && ctx.env.TERM !== "dumb";
+      !!process.stderr.isTTY &&
+      !ctx.env["NO_COLOR"] &&
+      ctx.env["TERM"] !== "dumb";
     const c = (code: string, t: string) =>
       tty ? `\x1b[${code}m${t}\x1b[0m` : t;
     for (const f of effective.files) {
@@ -7946,7 +7974,7 @@ export async function profileCatalogEntries(
   ];
   const manager = detectManager(ctx);
   const hasSudo =
-    isWindows || !!Bun.which("sudo", { PATH: ctx.env.PATH ?? "" });
+    isWindows || !!Bun.which("sudo", { PATH: ctx.env["PATH"] ?? "" });
   const revision = (await readReceipt(ctx))?.revision ?? upstream.ref;
   const entries: CatalogEntry[] = [];
   for (const p of profiles) {
@@ -8339,13 +8367,15 @@ export function windowsFontEvidence(json: string): FontEvidence {
   } catch {
     return { kind: "unknown", why: "could not read the Windows font list" };
   }
-  if (!isObject(data) || !Array.isArray(data.fonts))
+  if (!isObject(data) || !Array.isArray(data["fonts"]))
     return { kind: "unknown", why: "could not read the Windows font list" };
-  const installed = data.fonts.filter(
+  const installed = data["fonts"].filter(
     (f): f is string => typeof f === "string" && isNerdFontName(f),
   );
   const face =
-    typeof data.settings === "string" ? terminalFace(data.settings) : undefined;
+    typeof data["settings"] === "string"
+      ? terminalFace(data["settings"])
+      : undefined;
   if (!installed.length)
     return { kind: "no", why: "no Nerd Font is installed in Windows" };
   const family = installed[0]!.replace(/\s*\((TrueType|OpenType)\)$/i, "");
@@ -8393,8 +8423,8 @@ function fontFileEvidence(ctx: Context): FontEvidence {
 
 /** Best evidence about the viewer's fonts. Never installs anything. */
 export function detectFonts(ctx: Context, saved?: FontWord): FontEvidence {
-  const ssh = !!(ctx.env.SSH_CONNECTION ?? ctx.env.SSH_CLIENT);
-  const sent = ctx.env.LC_WORKSHOP_FONTS?.toLowerCase();
+  const ssh = !!(ctx.env["SSH_CONNECTION"] ?? ctx.env["SSH_CLIENT"]);
+  const sent = ctx.env["LC_WORKSHOP_FONTS"]?.toLowerCase();
   if (ssh) {
     if (sent === "installed")
       return {
@@ -8500,7 +8530,7 @@ async function fontsSet(ctx: Context, word: FontWord | "reset"): Promise<void> {
 
 async function fontsInstall(ctx: Context, run: boolean): Promise<void> {
   const posh =
-    Bun.which("oh-my-posh", { PATH: ctx.env.PATH ?? "" }) ??
+    Bun.which("oh-my-posh", { PATH: ctx.env["PATH"] ?? "" }) ??
     (existsSync(ctx.poshBinary) ? ctx.poshBinary : null);
   if (!run || !posh) {
     say(
@@ -8540,9 +8570,9 @@ type Chalk = {
 } & { level: number };
 let chalk: Chalk | undefined;
 const interactive =
-  (!!process.stdout.isTTY || process.env.WORKSHOP_COLOR === "1") &&
-  process.env.TERM !== "dumb" &&
-  !process.env.NO_COLOR;
+  (!!process.stdout.isTTY || process.env["WORKSHOP_COLOR"] === "1") &&
+  process.env["TERM"] !== "dumb" &&
+  !process.env["NO_COLOR"];
 
 async function loadChalk(): Promise<void> {
   if (!interactive || chalk) return;
@@ -8953,7 +8983,9 @@ export async function buildCli(
         ),
       );
       const editor =
-        ctx.env.VISUAL || ctx.env.EDITOR || (isWindows ? "notepad" : "vi");
+        ctx.env["VISUAL"] ||
+        ctx.env["EDITOR"] ||
+        (isWindows ? "notepad" : "vi");
       const parts = editor.split(" ").filter(Boolean);
       const isCode = /^code(-insiders)?(\.cmd)?$/.test(
         basename(parts[0] ?? ""),

@@ -42,7 +42,8 @@ methods. \`update\` is fetch, preview from a worktree, \`merge --ff-only\`,
 installed CLI is a copy; there is no \`dev on|off\` symlink mode.`,
     `The type check runs on TypeScript 7 or later (pinned in
 \`tools/typecheck/package.json\`), with \`verbatimModuleSyntax\`,
-\`erasableSyntaxOnly\` and \`isolatedModules\` on: no enums, namespaces or
+\`erasableSyntaxOnly\`, \`noPropertyAccessFromIndexSignature\` (use
+\`record["key"]\`, not \`record.key\`) and \`isolatedModules\` on: no enums, namespaces or
 parameter properties, and \`import type\` for types. The syntax-tree lint
 uses the TypeScript 6 compatibility package, because TypeScript 7's own
 API is still unstable. Adopt new type-safety options as they appear.`,

@@ -399,13 +399,13 @@ async function status(api: ExtApi, o: Where & { json?: boolean }) {
   const nfsPaths = nfs.text ? parseExports(nfs.text).map((e) => e.path) : [];
   const report = {
     samba: {
-      installed: !!Bun.which("smbd", { PATH: api.ctx.env.PATH ?? "" }),
+      installed: !!Bun.which("smbd", { PATH: api.ctx.env["PATH"] ?? "" }),
       state: state(api, "smbd"),
       config: smb.text === undefined ? null : api.tilde(api.ctx, smb.path),
       shares: smbShares,
     },
     nfs: {
-      installed: !!Bun.which("exportfs", { PATH: api.ctx.env.PATH ?? "" }),
+      installed: !!Bun.which("exportfs", { PATH: api.ctx.env["PATH"] ?? "" }),
       state: state(api, "nfs-server"),
       config: nfs.text === undefined ? null : api.tilde(api.ctx, nfs.path),
       exports: nfsPaths,

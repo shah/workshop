@@ -170,21 +170,21 @@ export function parseState(text: string | undefined): EfssState {
     if (!raw || typeof raw !== "object") continue;
     const c = raw as Record<string, unknown>;
     if (
-      typeof c.id !== "string" ||
-      !idPattern.test(c.id) ||
-      !isProvider(c.provider) ||
-      (c.access !== "read" && c.access !== "read-write") ||
-      typeof c.mirror !== "string"
+      typeof c["id"] !== "string" ||
+      !idPattern.test(c["id"]) ||
+      !isProvider(c["provider"]) ||
+      (c["access"] !== "read" && c["access"] !== "read-write") ||
+      typeof c["mirror"] !== "string"
     )
       continue;
     connections.push({
-      id: c.id,
-      provider: c.provider,
-      access: c.access,
-      mirror: c.mirror,
-      ...(typeof c.folder === "string" ? { folder: c.folder } : {}),
-      ...(typeof c.lastPull === "string" ? { lastPull: c.lastPull } : {}),
-      ...(typeof c.every === "string" ? { every: c.every } : {}),
+      id: c["id"],
+      provider: c["provider"],
+      access: c["access"],
+      mirror: c["mirror"],
+      ...(typeof c["folder"] === "string" ? { folder: c["folder"] } : {}),
+      ...(typeof c["lastPull"] === "string" ? { lastPull: c["lastPull"] } : {}),
+      ...(typeof c["every"] === "string" ? { every: c["every"] } : {}),
     });
   }
   return { connections };
@@ -558,8 +558,8 @@ async function remove(api: ExtApi, id: string): Promise<void> {
 
 function unitPath(ctx: Context, id: string, kind: "service" | "timer"): string {
   const base =
-    ctx.env.XDG_CONFIG_HOME && isAbsolute(ctx.env.XDG_CONFIG_HOME)
-      ? ctx.env.XDG_CONFIG_HOME
+    ctx.env["XDG_CONFIG_HOME"] && isAbsolute(ctx.env["XDG_CONFIG_HOME"])
+      ? ctx.env["XDG_CONFIG_HOME"]
       : join(ctx.home, ".config");
   return join(base, "systemd", "user", `workshop-efss-${id}.${kind}`);
 }

@@ -38,7 +38,7 @@ export const vscodeMachineDefaults: JsonObject = Object.fromEntries(
 );
 
 function configHome(ctx: Context): string {
-  const value = ctx.env.XDG_CONFIG_HOME;
+  const value = ctx.env["XDG_CONFIG_HOME"];
   return value && value.startsWith("/") ? value : join(ctx.home, ".config");
 }
 
@@ -57,7 +57,7 @@ export function vscodeSettingsPath(ctx: Context, machine = false): string {
       );
     case "windows":
       return join(
-        ctx.env.APPDATA || join(ctx.home, "AppData", "Roaming"),
+        ctx.env["APPDATA"] || join(ctx.home, "AppData", "Roaming"),
         "Code",
         "User",
         "settings.json",
@@ -105,7 +105,7 @@ async function vscode(
 ): Promise<number> {
   const { ctx, say, tilde, readText, writeAtomic, capture } = api;
   // Over SSH the server's own (Machine) settings are the ones this computer can change.
-  const remote = !!ctx.env.SSH_CONNECTION;
+  const remote = !!ctx.env["SSH_CONNECTION"];
   const path = vscodeSettingsPath(ctx, remote);
   const previous = await readText(path);
   const fill = vscodeFill(
@@ -113,7 +113,7 @@ async function vscode(
     api,
     remote ? vscodeMachineDefaults : vscodeDefaults,
   );
-  const PATH = ctx.env.PATH ?? "";
+  const PATH = ctx.env["PATH"] ?? "";
   const codeBinary = Bun.which("code", { PATH });
   const installed = codeBinary
     ? (capture([codeBinary, "--list-extensions"]) ?? "")
