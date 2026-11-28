@@ -200,6 +200,15 @@ service, or a container), `workshop service status | sweep | health | serve |
 write | config` wraps it. `workshop profile catalog service` says how to
 install Traefik on your system.
 
+## Giving an agent read-only access: `workshop mcp`
+
+`workshop mcp` is a Model Context Protocol server over stdio. It offers
+every read-only command (`whoami`, `doctor`, `plan`, `signin`,
+`wt ls`, `profile catalog` and the rest of the `query` commands that
+need no argument) as a tool that takes no arguments, so the agent can look
+but cannot steer or change anything. Add it to an agent's MCP settings with
+the command `workshop mcp`.
+
 ## Agents, local models and backups
 
 - `workshop agent status` lists the agent CLIs (`claude`, `codex`) you have.

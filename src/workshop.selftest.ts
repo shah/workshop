@@ -1552,6 +1552,73 @@ exit 0`,
         si.out + si.err,
       );
 
+      // mcp: the read-only commands as tools, over stdio.
+      const mcpRun = cli(
+        ["mcp"],
+        [
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: { protocolVersion: "2025-06-18" },
+          }),
+          JSON.stringify({
+            jsonrpc: "2.0",
+            method: "notifications/initialized",
+          }),
+          JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 3,
+            method: "tools/call",
+            params: { name: "workshop_whoami", arguments: { x: "--y" } },
+          }),
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 4,
+            method: "tools/call",
+            params: { name: "workshop_apply" },
+          }),
+        ].join("\n") + "\n",
+        te,
+      );
+      type McpReply = {
+        id: number;
+        result?: {
+          tools?: Array<{ name: string }>;
+          isError?: boolean;
+          content?: Array<{ text: string }>;
+        };
+        error?: { code: number };
+      };
+      const mcpReplies: McpReply[] = mcpRun.out
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l));
+      const mcpTools = (
+        mcpReplies.find((r) => r.id === 2)?.result?.tools ?? []
+      ).map((t) => t.name);
+      check(
+        "mcp lists only read-only tools (query commands without required arguments), never a change command",
+        mcpRun.code === 0 &&
+          mcpTools.includes("workshop_whoami") &&
+          mcpTools.includes("workshop_doctor") &&
+          !mcpTools.some((n) =>
+            /apply|uninstall|update|osquery_ask|_new$|_prune$/.test(n),
+          ),
+        mcpTools.join(", "),
+      );
+      check(
+        "mcp runs a tool as `workshop whoami --json`, ignores arguments, and refuses an unlisted command",
+        mcpReplies.find((r) => r.id === 3)?.result?.isError === false &&
+          JSON.parse(
+            mcpReplies.find((r) => r.id === 3)?.result?.content?.[0]?.text ??
+              "{}",
+          ).platform !== undefined &&
+          mcpReplies.find((r) => r.id === 4)?.error?.code === -32602,
+        mcpRun.out.slice(0, 500) + mcpRun.err,
+      );
+
       // agent
       const st = json<{ agents: Array<{ agent: string; installed: boolean }> }>(
         cli(["agent", "status", "--json"], undefined, te),

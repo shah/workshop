@@ -52,6 +52,7 @@ import {
   writeAtomic,
   type FileStep,
 } from "./lib/steps.ts";
+import { serveStdio, type Tool as McpTool } from "./lib/mcp.ts";
 import {
   ensureWorktree as ensureWorktreeIn,
   listWorktrees,
@@ -211,7 +212,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.7.0";
+export const cliVersion = "0.8.0";
 export const minimumBun = "1.4.0";
 /** The Oh My Posh release workshop installs when none is on PATH, by Bun-style target. */
 export const ohMyPosh = {
@@ -423,6 +424,7 @@ export const commandNames = [
   "ux fonts reset",
   "ux fonts install",
   "signin",
+  "mcp",
   "agent status",
   "agent start",
   "wt new",
@@ -539,6 +541,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   "config check": "query",
   "config edit": "change",
   signin: "query",
+  mcp: "emit",
   "agent status": "query",
   "agent start": "run",
   "config set-secret": "change",
@@ -9098,6 +9101,63 @@ export async function buildCli(
     )
     .option("--json", "print JSON")
     .action((o: { json?: boolean }) => signin(ctx, !!o.json));
+
+  program
+    .command("mcp")
+    .description(
+      "Serve every read-only command (query, no required arguments) as MCP tools over stdio, for agents",
+    )
+    .action(async () => {
+      const readable = commandInfos(program, ext.groups).filter(
+        (c) =>
+          c.effect === "query" &&
+          c.json &&
+          c.active &&
+          !c.arguments.some((a) => a.startsWith("<")),
+      );
+      const tools: McpTool[] = readable.map((c) => ({
+        name: `workshop_${c.name.replace(/[ -]/g, "_")}`,
+        description: `${c.description} (read-only: runs \`workshop ${c.name} --json\`)`,
+        run: async () => {
+          const child = Bun.spawn(
+            [
+              process.execPath,
+              "--no-env-file",
+              import.meta.path,
+              ...c.name.split(" "),
+              "--json",
+            ],
+            {
+              env: ctx.env,
+              stdin: "ignore",
+              stdout: "pipe",
+              stderr: "pipe",
+              timeout: 60_000,
+            },
+          );
+          const [out, err] = await Promise.all([
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ]);
+          const code = await child.exited;
+          return {
+            text: code === 0 ? out : `${out}${err}`.trim(),
+            isError: code !== 0,
+          };
+        },
+      }));
+      await serveStdio(
+        {
+          name: "workshop",
+          version: cliVersion,
+          instructions:
+            "Read-only facts about this machine and its workshop setup. Nothing here changes anything; to change something, ask the owner to run the command.",
+          tools,
+        },
+        Bun.stdin.stream(),
+        (line) => void process.stdout.write(`${line}\n`),
+      );
+    });
 
   const agent = program
     .command("agent")

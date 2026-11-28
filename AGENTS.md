@@ -100,6 +100,9 @@ Rules for a person or an AI agent changing anything in this repository.
 - Every command has an entry in `commandEffects` (a `Record<CommandName, …>`,
   so the compiler insists). A `query` command MUST take `--json`; the
   self-test checks it. Exit codes: 0 success, 1 failure, 2 usage error.
+- `workshop mcp` offers only `query` commands that take `--json` and have
+  no required argument, each with no arguments of its own. Never add an
+  argument, a `change` command or a way to pass flags through it.
 - Agent mode (`runningUnderAgent`) keeps `workshop shell` output plain and
   silent. `profile allow` must keep refusing under `detectedAgent`, which
   `WORKSHOP_AGENT=0` can't switch off. The self-test strips agent variables
