@@ -130,7 +130,7 @@ export type Platform = "linux" | "wsl" | "macos" | "windows";
 export type Shell = "bash" | "zsh" | "fish" | "pwsh";
 export type AliasValue =
   string | { posix?: string; fish?: string; pwsh?: string };
-/** Oh My Posh, installed through mise (pinned); `tools: { "oh-my-posh": false }` leaves it out. */
+/** Oh My Posh, installed through mise (latest); `tools: { "oh-my-posh": false }` leaves it out. */
 export type Prompt = { kind: "oh-my-posh"; theme?: string } | { kind: "none" };
 export type AgentDefaults = { kind: "defaults" } | { kind: "off" };
 export type Repository = { name: string; source: string; path?: string };
@@ -6134,6 +6134,42 @@ function paint(
   return chalk ? chalk[name](text) : text;
 }
 
+/** A short, colorful tour of mise, so the person who got their tools from it can ask it questions. */
+function printMiseTips(): void {
+  const rows: Array<[string, string]> = [
+    ["mise ls", "what is installed, and which version each tool runs"],
+    [
+      "mise ls --missing",
+      "what your config asks for that is not installed yet",
+    ],
+    ["mise outdated", "what has a newer release"],
+    ["mise up", "update every tool to its newest release"],
+    ["mise registry | grep <word>", "find a tool by name (there are hundreds)"],
+    ["mise use -g <tool>", "add a tool to your global list, installed at once"],
+    [
+      "mise use <tool>@<version>",
+      "pin a tool for just this folder, in its mise.toml",
+    ],
+    ["mise which <tool>", "which file runs when you type that tool's name"],
+    ["mise config ls", "every config file mise is reading right now"],
+    ["mise env", "the environment mise sets for this folder"],
+    ["mise doctor", "mise's own health check, with a fix for each problem"],
+    ["mise uninstall <tool>", "remove a tool you no longer want"],
+  ];
+  const width = Math.max(...rows.map(([command]) => command.length));
+  console.log("");
+  console.log(
+    `${paint("bold", "🧰 Your tools come from mise.")} ${paint("dim", "Ask it directly:")}`,
+  );
+  for (const [command, what] of rows)
+    console.log(
+      `   ${paint("cyan", command.padEnd(width))}  ${paint("dim", what)}`,
+    );
+  console.log(
+    `   ${paint("dim", "Everything else:")} ${paint("green", "mise --help")}   ${paint("dim", "or")}   ${paint("green", "https://mise.jdx.dev")}`,
+  );
+}
+
 /** The one rendering of "how to copy a key here", shared by `ssh copy` and the login hint. */
 export function printCopyHelp(
   target: SshTarget,
@@ -7610,6 +7646,8 @@ export async function buildCli(
         for (const line of report.advice) console.log(`   ${line}`);
       }
       printNext(report.next);
+      if (report.checks.some((c) => c.check === "mise" && c.status === "ok"))
+        printMiseTips();
       if (report.checks.some((c) => c.status === "missing"))
         process.exitCode = 1;
     });
