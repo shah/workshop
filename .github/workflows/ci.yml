@@ -79,6 +79,8 @@ jobs:
           }
           EOF3
           bun --no-env-file "$RUNNER_TEMP/diag2.ts" > "$RUNNER_TEMP/o2.txt" 2> "$RUNNER_TEMP/e2.txt"; echo "exit $?"; wc -c "$RUNNER_TEMP/o2.txt"; cat "$RUNNER_TEMP/e2.txt" | head -20
+          echo "--- trace"
+          WORKSHOP_TRACE=1 bun --no-env-file src/workshop.ts plan --json 2>&1 >/dev/null | head -20
           echo "--- whoami and plan --json from the CLI"
           bun --no-env-file src/workshop.ts whoami --json | wc -c
           bun --no-env-file src/workshop.ts plan --json | wc -c
