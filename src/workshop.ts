@@ -2613,6 +2613,7 @@ export async function plan(
     steps.push({ kind: "directory", path, mode, label });
   };
 
+  traceMark("plan: begin");
   await directory(ctx.configDir, 0o700, "private config directory");
   await directory(ctx.profileDir, 0o700, "private profile.d");
   await directory(ctx.dataDir, 0o755, "installed CLI directory");
@@ -2623,6 +2624,7 @@ export async function plan(
 
   // The private config is seeded once and then never touched by apply,
   // except to restore mode 0600.
+  traceMark("plan: directories done");
   const configSource = await readText(ctx.configFile);
   if (configSource === undefined) {
     steps.push({
@@ -2681,8 +2683,10 @@ export async function plan(
         "Oh My Posh theme",
       )),
     );
+  traceMark("plan: config done");
   const posh = await planPosh(ctx, config);
   if (posh) steps.push(posh);
+  traceMark("plan: posh done");
   const tools = await planTools(ctx, config);
   steps.push(...tools.early);
 
@@ -2826,8 +2830,10 @@ export async function plan(
       )),
     );
 
+  traceMark("plan: shells done");
   steps.push(...(await planAgentDefaults(ctx, config)));
   steps.push(...(await planAgentsFile(ctx, config)));
+  traceMark("plan: agents done");
   steps.push(...(await planAtuin(ctx, config)));
 
   // Run from a git checkout, record which one and at what commit, so
