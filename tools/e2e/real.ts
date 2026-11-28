@@ -217,11 +217,11 @@ try {
       writeFileSync(
         main,
         [
+          "error_log stderr info;",
           `pid ${join(root, "nginx.pid")};`,
           "events {}",
           "http {",
           `  access_log ${join(root, "access.log")};`,
-          `  error_log ${join(root, "error.log")};`,
           `  client_body_temp_path ${join(root, "body")};`,
           `  proxy_temp_path ${join(root, "proxy")};`,
           `  fastcgi_temp_path ${join(root, "fastcgi")};`,
@@ -258,6 +258,8 @@ try {
   );
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
+  for (const child of children)
+    console.error(`child ${child.pid}: exited=${child.exitCode ?? "no"}`);
   failures.push("run");
 } finally {
   for (const child of children) child.kill();
