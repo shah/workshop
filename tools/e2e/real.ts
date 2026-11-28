@@ -12,7 +12,13 @@
  * back from the demo, and a host outside the policy must not.
  */
 import { spawn, type Subprocess } from "bun";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -146,7 +152,11 @@ function generated(target: string, name: string): string {
   });
   if (done.exitCode !== 0)
     throw new Error(`write ${target} failed: ${done.stderr.toString()}`);
-  return join(out, name);
+  const file = join(out, name);
+  console.log(
+    `--- proxier write (${target}) said:\n${done.stdout.toString()}${done.stderr.toString()}\n--- ${name}:\n${existsSync(file) ? readFileSync(file, "utf8") : "(not written)"}\n---`,
+  );
+  return file;
 }
 
 try {
