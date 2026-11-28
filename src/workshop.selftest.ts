@@ -71,6 +71,12 @@ SHIM
       echo "stub: installed $name" >&2
     done
     ;;
+  trust)
+    echo "$*" >> "$state/trust.log"
+    ;;
+  config)
+    echo "stub config $*"
+    ;;
   activate)
     case "$2" in
       fish) echo "set -gx MISE_SHELL fish; set -gx MISE_STUB_ACTIVE 1; set -gx PATH $data/shims \$PATH" ;;
@@ -732,6 +738,26 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
           WORKSHOP_GREET: "1",
         }).err === "",
       );
+      check(
+        "an agent's shell sets MISE_SAFE=1, yours does not",
+        cli(["shell", "bash"], undefined, agentEnv).out.includes("MISE_SAFE") &&
+          !humanInit.includes("MISE_SAFE"),
+      );
+      check(
+        "every shell sets MISE_ENV from the platform",
+        /MISE_ENV/.test(humanInit) &&
+          humanInit.includes(
+            process.platform === "darwin"
+              ? "macos"
+              : process.platform === "win32"
+                ? "windows"
+                : "linux",
+          ),
+        humanInit
+          .split("\n")
+          .filter((l) => l.includes("MISE_ENV"))
+          .join("\n"),
+      );
       const proj = join(root, "agent-proj");
       await mkdir(proj);
       const inProj = (args: string[], e: Record<string, string>) =>
@@ -745,7 +771,7 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         "an agent can't trust a profile file, even with --yes or WORKSHOP_AGENT=0",
         refused.code !== 0 &&
           refused.err.includes("AI agent can't trust") &&
-          inProj(["profile", "list"], human).out.includes("NOT trusted"),
+          !existsSync(join(human["HOME"] ?? "", ".mise-stub", "trust.log")),
         refused.out + refused.err,
       );
       check(
@@ -756,7 +782,6 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         agent: boolean;
         platform: string;
         sandbox: { bwrap: boolean };
-        dirProfiles: Array<{ status: string }>;
         tools: Array<{ name: string }>;
         workshop: { version: string };
       }>(inProj(["context", "--json"], agentEnv));
@@ -764,7 +789,6 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         "context --json says who and where, and notes the agent",
         ctxJson?.agent === true &&
           ctxJson.workshop.version === mod.cliVersion &&
-          ctxJson.dirProfiles[0]?.status === "trusted" &&
           typeof ctxJson.sandbox.bwrap === "boolean" &&
           ctxJson.tools.some((t) => t.name === "bun"),
         JSON.stringify(ctxJson),
@@ -2657,271 +2681,47 @@ esac
       );
     }
 
-    // Directory profiles: .workshop.profile.ts, trusted by content hash.
+    // Directory profiles are mise's: init scaffolds a mise.toml, allow asks mise to trust it.
     {
       const dh = join(root, "dir-home");
-      const proj = join(root, "dir-proj");
-      const sub = join(proj, "sub", "deeper");
+      const fresh = join(root, "dir-fresh");
       await mkdir(dh);
-      await mkdir(sub, { recursive: true });
-      await mkdir(join(proj, "bin"));
-      const de: Record<string, string> = {
-        ...baseEnv(dh),
-        PROJ_VAR: "orig",
-      };
+      await mkdir(fresh);
+      const de = baseEnv(dh);
       cli(["apply", "--yes"], undefined, de);
-      const file = join(proj, ".workshop.profile.ts");
-      await writeFile(
-        join(proj, "helper.ts"),
-        'export const greeting = "hi";\n',
-      );
-      await writeFile(
-        file,
-        [
-          'import { greeting } from "./helper.ts";',
-          'console.log("noise on stdout must not reach the shell");',
-          'export const selector = { kind: "any", of: [{ kind: "always" }, { kind: "hostname", is: "nowhere" }] };',
-          "export const config = {",
-          '  aliases: { pa: "echo pa" },',
-          '  env: { PROJ_VAR: "yes", PROJ_GREETING: greeting },',
-          '  path: ["bin"],',
-          '  onEnter: { posix: "ENTERED=1; export ENTERED", fish: "set -gx ENTERED 1" },',
-          '  onLeave: { posix: "unset ENTERED", fish: "set -e ENTERED" },',
-          "};",
-          "",
-        ].join("\n"),
-      );
-      const inDir = (args: string[], cwd = sub, e = de) =>
-        sh(["bun", "--no-env-file", script, ...args], cwd, e);
-      const chain = mod.dirProfileChain(sub);
+      const inDir = (args: string[], cwd: string, env = de) =>
+        sh([bun, "--no-env-file", script, ...args], cwd, env);
+      const i1 = inDir(["profile", "init"], fresh);
+      const i2 = inDir(["profile", "init"], fresh);
       check(
-        "dirProfileChain finds the files above you, farthest first",
-        chain.length === 1 && chain[0] === file,
-        JSON.stringify(chain),
+        "profile init scaffolds a mise.toml once and never overwrites",
+        i1.out.includes("Created") &&
+          i2.out.includes("No changes needed") &&
+          existsSync(join(fresh, "mise.toml")),
+        i1.out + i2.out,
       );
-      const l0 = inDir(["profile", "list"]);
-      check(
-        "an untrusted profile file is listed as not trusted",
-        l0.out.includes("NOT trusted yet"),
-        l0.out + l0.err,
-      );
-      const load0 = sh(
-        ["bun", "--no-env-file", script, "profile", "load", "--shell", "bash"],
-        sub,
-        { ...de, WORKSHOP_DIRFILES: file },
-      );
-      check(
-        "loading an untrusted file prints a notice and no shell code",
-        load0.out === "" && load0.err.includes("workshop profile allow"),
-        load0.out + load0.err,
-      );
-      const noYes = inDir(["profile", "allow"]);
+      const noYes = inDir(["profile", "allow"], fresh);
       check(
         "profile allow warns about NO LIMITS, prints the file, and refuses without --yes when not interactive",
         noYes.code !== 0 &&
           noYes.out.includes("NO LIMITS") &&
-          noYes.out.includes("🚨") &&
-          noYes.out.includes("PROJ_VAR"),
+          noYes.out.includes("[env]") &&
+          noYes.err.includes("--yes"),
         noYes.out + noYes.err,
       );
-      const al = inDir(["profile", "safe", "--yes"]);
+      const log = join(dh, ".mise-stub", "trust.log");
+      check("nothing was trusted yet", !existsSync(log));
+      const yes = inDir(["profile", "allow", "--yes"], fresh);
+      const logged = existsSync(log) ? await readFile(log, "utf8") : "";
       check(
-        "profile allow (alias safe) trusts the file",
-        al.code === 0 &&
-          al.out.includes("Trusted") &&
-          al.out.includes("NO limits"),
-        al.out + al.err,
+        "profile allow --yes asks mise to trust that file",
+        yes.code === 0 && logged.includes(join(fresh, "mise.toml")),
+        yes.out + yes.err + logged,
       );
+      inDir(["profile", "deny"], fresh);
       check(
-        "profile allow again changes nothing",
-        inDir(["profile", "allow", "--yes"]).out.includes("No changes needed"),
-      );
-      const sh1 = inDir(["profile", "show"]);
-      check(
-        "profile show lists what the file sets and where it came from",
-        sh1.out.includes("echo pa") &&
-          sh1.out.includes("PROJ_VAR") &&
-          sh1.out.includes(".workshop.profile.ts") &&
-          sh1.out.includes(join(proj, "bin")),
-        sh1.out + sh1.err,
-      );
-      const loaded = sh(
-        ["bun", "--no-env-file", script, "profile", "load", "--shell", "bash"],
-        sub,
-        { ...de, WORKSHOP_DIRFILES: file },
-      );
-      check(
-        "a profile that prints does not pollute the shell code on stdout",
-        !loaded.out.includes("noise") &&
-          loaded.out.includes("__workshop_dir_env PROJ_VAR") &&
-          loaded.err.includes("noise on stdout") &&
-          loaded.err.includes("no limits"),
-        loaded.out + loaded.err,
-      );
-      check(
-        "profile why names the file",
-        inDir(["profile", "why", "pa"]).out.includes(".workshop.profile.ts"),
-      );
-      check(
-        "profile check validates a trusted file",
-        inDir(["profile", "check"]).out.includes("is valid"),
-      );
-      const dirLive: Record<string, string[]> = {
-        bash: [
-          "bash",
-          "-ic",
-          `alias pa='echo old'; cd "$PROJ"; __workshop_dir_hook; echo "A=$(alias pa 2>&1)"; echo "E=$PROJ_VAR"; echo "G=$PROJ_GREETING"; echo "N=$ENTERED"; echo "P=$PATH"; cd /; __workshop_dir_hook; echo "B=$(alias pa 2>&1)"; echo "E2=$PROJ_VAR"; echo "N2=\${ENTERED-gone}"; echo "P2=$PATH"`,
-        ],
-        zsh: [
-          "zsh",
-          "-ic",
-          `alias pa='echo old'; cd "$PROJ"; __workshop_dir_hook; echo "A=$(alias pa 2>&1)"; echo "E=$PROJ_VAR"; echo "G=$PROJ_GREETING"; echo "N=$ENTERED"; echo "P=$PATH"; cd /; __workshop_dir_hook; echo "B=$(alias pa 2>&1)"; echo "E2=$PROJ_VAR"; echo "N2=\${ENTERED-gone}"; echo "P2=$PATH"`,
-        ],
-        fish: [
-          "fish",
-          "-ic",
-          `alias pa 'echo old'; cd "$PROJ"; __workshop_dir_hook; echo A=(functions pa 2>&1 | string join ' '); echo E=$PROJ_VAR; echo G=$PROJ_GREETING; echo N=$ENTERED; echo P=$PATH; cd /; __workshop_dir_hook; echo B=(functions pa 2>&1 | string join ' '); echo E2=$PROJ_VAR; echo N2=(set -q ENTERED; and echo $ENTERED; or echo gone); echo P2=$PATH`,
-        ],
-      };
-      for (const [shell, argv] of Object.entries(dirLive)) {
-        if (!Bun.which(argv[0]!)) continue;
-        const r = sh(argv, root, { ...de, PROJ: sub });
-        const line = (k: string) =>
-          r.out.split("\n").find((l) => l.startsWith(`${k}=`)) ?? "";
-        check(
-          `interactive ${shell}: entering the directory applies the profile and leaving puts things back`,
-          line("A").includes("echo pa") &&
-            line("E") === "E=yes" &&
-            line("G") === "G=hi" &&
-            line("N") === "N=1" &&
-            line("N2") === "N2=gone" &&
-            line("P").includes(join(proj, "bin")) &&
-            line("B").includes("echo old") &&
-            line("E2") === "E2=orig" &&
-            !line("P2").includes(join(proj, "bin")),
-          r.out + r.err,
-        );
-      }
-      // Editing a trusted file un-trusts it.
-      await writeFile(file, (await readFile(file, "utf8")) + "// edited\n");
-      const l1 = inDir(["profile", "list"]);
-      check(
-        "editing a trusted file makes it untrusted until you allow it again",
-        l1.out.includes("CHANGED since you trusted it") &&
-          inDir(["profile", "show"]).out.includes("Nothing applies yet"),
-        l1.out + l1.err,
-      );
-      check(
-        "profile deny forgets trust, and twice is a no-op",
-        inDir(["profile", "allow", "--yes"]).code === 0 &&
-          inDir(["profile", "deny"]).out.includes("No longer trusting") &&
-          inDir(["profile", "deny"]).out.includes("No changes needed"),
-      );
-      await writeFile(file, 'export const config = { tools: { x: "1" } };\n');
-      inDir(["profile", "allow", "--yes"]);
-      const badCfg = inDir(["profile", "check"]);
-      check(
-        "machine-wide settings are refused in a directory profile, with the reason",
-        badCfg.code !== 0 &&
-          (badCfg.out + badCfg.err).includes("whole machine"),
-        badCfg.out + badCfg.err,
-      );
-      const linkDir = join(root, "dir-link");
-      await mkdir(linkDir);
-      await symlink(file, join(linkDir, ".workshop.profile.ts"));
-      check(
-        "a symlinked profile file is followed; the content hash is the trust",
-        inDir(["profile", "list"], linkDir).out.includes("trusted"),
-      );
-      // Discovery: profile list finds files above, below and (with --all) in your workspaces.
-      const scanRoot = join(root, "scan-root");
-      const scanWs = join(root, "scan-ws");
-      for (const d of [
-        join(scanRoot, "a"),
-        join(scanRoot, "a", "b", "c"),
-        join(scanRoot, "node_modules", "x"),
-        join(scanWs, "w"),
-      ])
-        await mkdir(d, { recursive: true });
-      for (const d of [
-        join(scanRoot, "a"),
-        join(scanRoot, "a", "b", "c"),
-        join(scanRoot, "node_modules", "x"),
-        join(scanWs, "w"),
-      ])
-        await writeFile(
-          join(d, ".workshop.profile.ts"),
-          "export const config = {};\n",
-        );
-      const found = mod.scanDirProfiles(scanRoot);
-      check(
-        "scanDirProfiles finds nested files and skips node_modules",
-        found.length === 2 &&
-          !found.some((f: string) => f.includes("node_modules")) &&
-          mod.scanDirProfiles(scanRoot, 1).length === 1,
-        JSON.stringify(found),
-      );
-      const ls1 = inDir(["profile", "ls"], scanRoot, {
-        ...de,
-        WORKSPACES_HOME: scanWs,
-      });
-      check(
-        "profile ls finds files below you, says what is not trusted, and summarizes",
-        ls1.out.includes("below here") &&
-          ls1.out.includes("NOT trusted yet") &&
-          ls1.out.includes("2 file(s)") &&
-          !ls1.out.includes("scan-ws") &&
-          ls1.out.includes("profile list --all"),
-        ls1.out + ls1.err,
-      );
-      const ls2 = inDir(["profile", "list", "--all"], scanRoot, {
-        ...de,
-        WORKSPACES_HOME: scanWs,
-      });
-      check(
-        "profile list --all also finds files in your workspaces",
-        ls2.out.includes("scan-ws") && ls2.out.includes("3 file(s)"),
-        ls2.out + ls2.err,
-      );
-      const lsj = JSON.parse(
-        inDir(["profile", "list", "--json"], join(scanRoot, "a", "b", "c")).out,
-      ) as Array<{ file: string; scope: string; status: { kind: string } }>;
-      check(
-        "profile list --json says where each file is and its status",
-        lsj.length === 2 &&
-          lsj.some(
-            (r) => r.scope === "here" && r.status.kind === "untrusted",
-          ) &&
-          inDir(["profile", "list", "--depth", "x"], scanRoot).code === 2,
-        JSON.stringify(lsj),
-      );
-      const gonePath = join(scanRoot, "a", "b", "c");
-      inDir(["profile", "allow", "--yes"], gonePath);
-      await rm(join(gonePath, ".workshop.profile.ts"));
-      const lsGone = inDir(["profile", "list"], scanRoot);
-      check(
-        "a trusted file that was deleted is reported as gone",
-        lsGone.out.includes("the file is gone"),
-        lsGone.out,
-      );
-      const pr1 = inDir(["profile", "prune"]);
-      const pr2 = inDir(["profile", "prune"]);
-      check(
-        "profile prune forgets stale trust, and twice is a no-op",
-        pr1.out.includes("Forgot trust for") &&
-          pr2.out.includes("No changes needed"),
-        pr1.out + pr2.out,
-      );
-      const fresh = join(root, "dir-fresh");
-      await mkdir(fresh);
-      const i1 = inDir(["profile", "init"], fresh);
-      const i2 = inDir(["profile", "init"], fresh);
-      check(
-        "profile init scaffolds once and never overwrites",
-        i1.out.includes("Created") &&
-          i2.out.includes("No changes needed") &&
-          existsSync(join(fresh, ".workshop.profile.ts")),
-        i1.out + i2.out,
+        "profile deny asks mise to stop trusting it",
+        (await readFile(log, "utf8")).includes("--untrust"),
       );
     }
 

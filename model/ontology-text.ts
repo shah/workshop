@@ -56,23 +56,13 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   "ssh host list": "List the Host blocks workshop wrote.",
   "ssh host remove": "Remove one Host block workshop wrote.",
   "profile list":
-    "Find .workshop.profile.ts files here, above and below (with --all, in workspaces and checkouts) and show which are trusted. Alias ls. The default profile command.",
+    "The mise config files that apply here and whether mise trusts them. Alias ls. The default profile command.",
   "profile catalog":
     "List the profile.d profiles: what each is, whether it applies to this machine and why, how to turn it on (the package command for this machine) and use it, with a link to its guide on GitHub; with a name, one in full; --docs prints its guide; --active, --json.",
-  "profile prune":
-    "Forget trust for directory profiles whose file no longer exists.",
-  "profile show":
-    "What the trusted directory profiles set here, and which file set it.",
   "profile allow":
-    "Read a directory profile, then trust its content hash. Alias: safe.",
-  "profile deny": "Stop trusting a directory profile.",
-  "profile init":
-    "Create a .workshop.profile.ts in this directory; never overwrites.",
-  "profile check": "Validate a trusted directory profile.",
-  "profile why":
-    "Which directory profile sets an alias, variable or PATH entry.",
-  "profile load":
-    "Internal: the shell code the prompt hook evaluates for the trusted profiles.",
+    "Read a mise.toml, then have mise trust it. Refused for an agent. Alias: safe.",
+  "profile deny": "Stop trusting a mise.toml.",
+  "profile init": "Create a mise.toml in this directory; never overwrites.",
   "ux fonts status":
     "Show whether your terminal has a Nerd Font and how workshop knows.",
   "ux fonts installed":

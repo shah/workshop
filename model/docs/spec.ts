@@ -225,7 +225,7 @@ accidents, not a sandbox.`),
   fr("FR-045", `\`workshop context [--json]\` MUST report in one call the workshop
 version and commit, whether an agent is detected, platform, distribution,
 shell, working directory, workspaces root, git state, tool versions,
-problems, directory profiles and their trust, matching profiles and the
+problems, matching profiles and the
 sandbox prerequisites.`),
   fr("FR-046", `Every command MUST be classified in \`commandEffects\` as
 \`query\`, \`change\`, \`advice\`, \`emit\` or \`run\`; every \`query\` MUST take
@@ -245,7 +245,7 @@ command group (a root command name that is not a core command, a summary,
 the effect of every leaf command, and \`activatesWhen\` and optional \`advice\`
 in plain words) with a \`load\` function that imports its code from
 \`src/ext/\`. The group MUST exist for \`workshop <group>\` only through its
-profile; a directory profile (\`.workshop.profile.ts\`) MUST NOT export it. Two
+profile; a private profile MUST NOT export it unless it is a command profile. Two
 profiles providing one group, or a group named like a core command, MUST
 be refused.`),
   fr("FR-051", `The \`service\` selector (\`{ kind: "service", name, state? }\`)
@@ -583,28 +583,18 @@ logging out and in also works.`),
 directory grouping, with icons unless the owner said fonts are missing; an
 alias the owner set in \`aliases\` MUST NOT be replaced.`),
   fr("FR-038", `The config MUST accept plain \`env\` variables (never secrets).`),
-  fr("FR-039", `In bash, zsh and fish, a prompt hook MUST find
-\`.workshop.profile.ts\` files in the current directory and its parents, and only
-when that list changes ask \`workshop profile load\` for the trusted ones. The
-profile MUST apply aliases, env, PATH (relative entries resolved against
-the file's directory) and its enter and leave code, the nearest file
-winning, and leaving the directory MUST restore what it replaced.`),
-  fr("FR-040", `A profile file MUST NOT run until the owner trusts it:
-\`workshop profile allow\` shows the file under a 🚨 warning that it will run
-with no limits, then records a SHA-256 of its content in \`state.json\`; any
-edit makes it untrusted again. A trusted file MUST run unrestricted: any
-TypeScript, any import, any selector, plus \`onEnter\` and \`onLeave\` shell
-code, with the warning repeated in the help and the messages. Only settings
-that \`workshop apply\` owns for the whole machine are refused, with that
-reason, and the file's own output MUST NOT reach the shell code. An
-untrusted file MUST cost the shell only a one-line notice.`),
-  fr("FR-041", `\`workshop profile list|show|allow|deny|init|check|why|prune\` MUST
-be idempotent, and \`profile init\` MUST never overwrite. \`profile list\` (alias
-\`ls\`) MUST discover profile files above, in and below the current directory
-(and with \`--all\` in the workspaces root and registered checkouts),
-skipping vendored folders and never following links, and MUST show each
-file as trusted, not trusted, changed or ignored, plus trust entries whose
-file is gone.`),
+  fr("FR-039", `Directory profiles MUST be mise's: a \`mise.toml\` in the current
+directory or a parent applies its env, PATH and tools while the shell is
+there, because \`workshop shell\` activates mise. workshop MUST NOT carry its
+own per-directory hook or file format.`),
+  fr("FR-040", `A \`mise.toml\` MUST NOT be used until the owner trusts it:
+\`workshop profile allow\` shows the file under a 🚨 warning that its tasks and
+hooks will run with no limits, then runs \`mise trust\`; any edit makes it
+untrusted again (mise's rule). Shells started by an agent MUST set
+\`MISE_SAFE=1\`.`),
+  fr("FR-041", `\`workshop profile list|allow|deny|init\` MUST be idempotent, and
+\`profile init\` MUST never overwrite. \`profile list\` (alias \`ls\`) MUST show
+the mise config files that apply here and whether mise trusts them.`),
   h(3, "Model of record"),
   fr("FR-017", `\`ontology/workshop.ttl\` MUST state the Workshop's version,
 commands and their effects, platforms, shells, secret scopes, step kinds,

@@ -397,48 +397,42 @@ group. Where the selector doesn't match, \`workshop <group>\` still shows in
 \`workshop commands\` as inactive, and running it says when it turns on and
 exits 2. Core commands never import these modules, and a profile with a
 \`service\` selector may not also set \`config\` or \`hooks\`, because those run
-at every shell start. Directory profiles can't contribute commands.`),
-  h(2, `Per-directory profiles: \`.workshop.profile.ts\``),
-  p(`Drop a \`.workshop.profile.ts\` in a project (or any directory) to change your
-shell **while you are in that directory or below**. Leaving puts back the
-aliases, variables and PATH it replaced. Nearer files beat farther ones.`),
-  code("ts", `import { sharedAliases } from "./tools/aliases.ts"; // anything, it is just TypeScript
+at every shell start. A directory's \`mise.toml\` can't contribute commands.`),
+  h(2, `Per-directory settings: \`mise.toml\``),
+  p(`A \`mise.toml\` in a project (or any directory) changes your shell **while you
+are in that directory or below**: its \`[env]\`, \`PATH\` entries and \`[tools]\`
+apply when you enter and are put back when you leave. This is mise's own
+feature (\`workshop shell\` activates mise); workshop adds a trust command with a
+warning, and refuses to let an agent use it.`),
+  code("toml", `[env]
+APP_ENV = "development"
+_.path = ["node_modules/.bin"]   # relative to this file's directory
 
-export const selector = { kind: "always" }; // optional: platform, distro, has, env, hostname, machine, all, any, not
-export const config = {
-  aliases: { t: "bun test", ...sharedAliases },
-  env: { APP_ENV: "development" },
-  path: ["node_modules/.bin"], // relative to this file's directory
-  onEnter: { posix: "echo entering", fish: "echo entering" }, // or a plain string
-  onLeave: "echo leaving",
-};`),
-  quote(`🚨 **Danger: a trusted file runs with no limits.** It is a TypeScript
-program that runs as you every time your shell enters its directory. It can
-read and change any file, run any command, use the network and see your
-environment and secrets. workshop puts no sandbox around it. The only
-protection is that it does not run until you read it and run
-\`workshop profile allow\`, and that **any edit makes it untrusted again** (the
-trust is a SHA-256 of its content, kept in \`state.json\`).`),
+[tools]
+node = "lts"
+
+[tasks.t]
+run = "bun test"`),
+  quote(`🚨 **Danger: a trusted file runs with no limits.** Its tasks, hooks and
+templates run as you, and can read and change any file, run any command,
+use the network and see your environment and secrets. workshop puts no sandbox
+around it. The only protection is that mise does not use it until you read it and
+run \`workshop profile allow\` (which runs \`mise trust\`), and that **any edit makes
+it untrusted again**. Agent shells set \`MISE_SAFE=1\`, so mise never trusts a
+file on its own there.`),
   table(
     ["Command", "What it does"],
     [
-      [`\`workshop profile init\``, "Create a starter file here (never overwrites)."],
-      [`\`workshop profile list\` (alias \`ls\`) \`[--all] [--depth n]\``, `Finds files here, above and below, and shows which are trusted, not trusted or changed. \`--all\` also scans your workspaces and registered checkouts.`],
-      [`\`workshop profile prune\``, "Forget trust for files that no longer exist."],
-      [`\`workshop profile allow\` (alias \`safe\`) \`[--yes]\``, "🚨 Show the file, then trust it to run with no limits."],
+      [`\`workshop profile init\``, "Create a starter mise.toml here (never overwrites)."],
+      [`\`workshop profile list\` (alias \`ls\`)`, "The mise config files that apply here, and whether mise trusts them."],
+      [`\`workshop profile allow\` (alias \`safe\`) \`[--yes]\``, "🚨 Show the file, then have mise trust it."],
       [`\`workshop profile deny\``, "Stop trusting it."],
-      [`\`workshop profile show\` / \`why <name>\``, "What applies here, and which file set it."],
-      [`\`workshop profile check\``, "Validate a trusted file (this runs it)."],
     ],
   ),
-  p(`An untrusted or changed file costs your shell one notice line and nothing
-else. Only \`aliases\`, \`env\`, \`path\`, \`onEnter\` and \`onLeave\` make sense per
-directory: \`tools\`, \`prompt\`, \`agents\` and the like are applied by
-\`workshop apply\` for the whole machine, so a directory profile that sets them
-is refused with that reason. Anything the file prints goes to stderr so it
-can't corrupt the shell. Works in bash, zsh and fish; PowerShell does not
-load them yet (\`workshop profile list\` still works there). The hook looks for
-the file once per directory change, so it is cheap.`),
+  p(`Everything else about it (\`mise env\`, \`mise tasks\`, \`mise.<env>.toml\` files
+chosen with \`MISE_ENV\`) is mise's: see [mise.jdx.dev](https://mise.jdx.dev).
+workshop sets \`MISE_ENV\` for you from this machine's platform and distribution,
+for example \`MISE_ENV=linux,debian\`, so a \`mise.debian.toml\` applies on Debian only.`),
   h(2, "Private config"),
   code("ts", `// $XDG_CONFIG_HOME/workshop/workshop.conf.ts
 export default {
@@ -524,13 +518,12 @@ stays silent, so the output an agent reads is plain. \`WORKSHOP_AGENT=0\` turns
 it off.`),
   p(`**Agents can't trust profiles.** \`workshop profile allow\` refuses when an agent
 is detected, even with \`--yes\` or \`WORKSHOP_AGENT=0\`: trusting a
-\`.workshop.profile.ts\` runs code as you with no limits, so only you do it, in
+\`mise.toml\` runs code as you with no limits, so only you do it, in
 your own terminal. This is a guardrail against accidents, not a sandbox; an
 agent with a shell can already do anything you can.`),
   p(`**One call instead of probing.** \`workshop context --json\` says where it is:
 OS, distribution, shell, working directory, workspaces root, git state, tool
-versions, problems (each with what to do), directory profiles and whether
-they are trusted, and whether the sandbox prerequisites (\`bwrap\`, \`socat\`)
+versions, problems (each with what to do), and whether the sandbox prerequisites (\`bwrap\`, \`socat\`)
 are present. The guidance block \`apply\` adds to Claude Code's and Codex's
 instruction files tells agents to run it once.`),
   p(`**Machine-readable help.** \`workshop commands --json\` lists every command with
@@ -547,7 +540,7 @@ merged markers, and \`workshop wt prune\` removes the clean ones whose remote
 branch was deleted (what a merged pull request leaves behind); it previews
 unless you add \`--yes\`, and \`--merged\` also includes branches merged locally.
 Worktrees sit next to the repository under \`$WORKSPACES_HOME\`, so
-\`workshop profile list --all\` and your editor find them.`),
+your editor finds them.`),
   p(`**VS Code.** \`workshop vscode\` previews, and \`--yes\` writes, VS Code user
 settings it only fills when you haven't set them: the Nerd Font terminal
 font, shell integration, scrollback, and final newline and trailing

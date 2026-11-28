@@ -27,7 +27,6 @@ import {
   mkdtemp,
   open as openFile,
   readFile,
-  realpath,
   rm,
   stat,
   writeFile,
@@ -117,7 +116,6 @@ import {
   isAbsolute,
   join,
   resolve,
-  sep,
 } from "node:path";
 
 // ---------------------------------------------------------------------------
@@ -375,14 +373,9 @@ export const commandNames = [
   "ssh host remove",
   "profile list",
   "profile catalog",
-  "profile prune",
-  "profile show",
   "profile allow",
   "profile deny",
   "profile init",
-  "profile check",
-  "profile why",
-  "profile load",
   "ux fonts status",
   "ux fonts installed",
   "ux fonts missing",
@@ -532,14 +525,9 @@ export const commandEffects: Record<CommandName, Effect> = {
   "ssh host remove": "change",
   "profile list": "query",
   "profile catalog": "query",
-  "profile prune": "change",
-  "profile show": "query",
   "profile allow": "change",
   "profile deny": "change",
   "profile init": "change",
-  "profile check": "query",
-  "profile why": "query",
-  "profile load": "emit",
   "ux fonts status": "query",
   "ux fonts installed": "change",
   "ux fonts missing": "change",
@@ -3236,7 +3224,6 @@ export type ShellOp =
   | { kind: "mkcd" }
   | { kind: "reload" }
   | { kind: "eza"; icons: boolean; skip: string[] }
-  | { kind: "dirhook" }
   | { kind: "wrap"; command: string; wrapper: string }
   | { kind: "mise"; binary: string }
   | { kind: "zoxide" }
@@ -3299,6 +3286,21 @@ export function shellOps(
           ? "windows"
           : "linux",
   });
+  // mise picks `mise.<env>.toml` files by MISE_ENV: say what this machine is, so
+  // a project's mise.debian.toml or mise.windows.toml applies only where it should.
+  ops.push({
+    kind: "env-default",
+    name: "MISE_ENV",
+    value: [
+      ctx.platform,
+      ...(ctx.platform === "linux" || ctx.platform === "wsl"
+        ? osRelease()
+        : []),
+      ...(ctx.omarchy ? ["omarchy"] : []),
+    ]
+      .filter((v, i, all) => all.indexOf(v) === i)
+      .join(","),
+  });
   // Your own answer to `workshop ux fonts`, sent the same way so servers can see it.
   if (fonts)
     ops.push({ kind: "env-default", name: "LC_WORKSHOP_FONTS", value: fonts });
@@ -3330,6 +3332,8 @@ export function shellOps(
       ["GIT_TERMINAL_PROMPT", "0"],
     ] as const)
       ops.push({ kind: "env-default", name, value });
+  // mise's safe mode: an agent's shell never auto-trusts a directory's mise.toml.
+  if (agent) ops.push({ kind: "env", name: "MISE_SAFE", value: "1" });
   if (config.tools?.["eza"] !== false && !agent)
     ops.push({
       kind: "eza",
@@ -3361,8 +3365,6 @@ export function shellOps(
     if (shell === "zsh") ops.push({ kind: "zsh-plugins" });
     if (shell === "pwsh") ops.push({ kind: "psreadline" });
   }
-  // After the prompt, so its init can't replace the hook that follows your directory.
-  ops.push({ kind: "dirhook" });
   if (shell === "bash" && !agent) ops.push({ kind: "ble", phase: "attach" });
   return ops;
 }
@@ -3378,59 +3380,6 @@ export function ezaCommands(icons: boolean): Record<string, string> {
     tree: `${base} --tree --git-ignore`,
     exa: "eza",
   };
-}
-
-export const dirProfileFile = ".workshop.profile.ts";
-
-/**
- * Per-directory profiles: a prompt hook finds `.workshop.profile.ts` files above
- * your directory and, only when that list changes, asks `workshop profile load`
- * for the trusted ones. The helpers record what they replace so leaving the
- * directory puts it back.
- */
-function renderDirHookPosix(shell: "bash" | "zsh"): string[] {
-  const aliasShow = shell === "zsh" ? "alias -L" : "alias";
-  const registration =
-    shell === "zsh"
-      ? [
-          `case " \${chpwd_functions[*]-} " in *" __workshop_dir_hook "*) ;; *) chpwd_functions+=(__workshop_dir_hook) ;; esac`,
-          `__workshop_dir_hook`,
-        ]
-      : [
-          `case ";\${PROMPT_COMMAND-};" in *__workshop_dir_hook*) ;; *) PROMPT_COMMAND="\${PROMPT_COMMAND:+$PROMPT_COMMAND;}__workshop_dir_hook" ;; esac`,
-        ];
-  return [
-    `__workshop_dir_undo=''`,
-    `__workshop_q() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\\\\\''/g")"; }`,
-    `__workshop_dir_alias() { if alias "$1" >/dev/null 2>&1; then __workshop_dir_undo="$(${aliasShow} "$1")
-$__workshop_dir_undo"; else __workshop_dir_undo="unalias $1
-$__workshop_dir_undo"; fi; alias "$1=$2"; }`,
-    `__workshop_dir_env() { if eval "[ \\"\\\${$1+x}\\" = x ]"; then eval "__workshop_old=\\\${$1}"; __workshop_dir_undo="export $1=$(__workshop_q "$__workshop_old")
-$__workshop_dir_undo"; else __workshop_dir_undo="unset $1
-$__workshop_dir_undo"; fi; export "$1=$2"; }`,
-    `__workshop_dir_unpath() { __workshop_t=":$PATH:"; __workshop_t=\${__workshop_t//":$1:"/:}; __workshop_t=\${__workshop_t#:}; PATH=\${__workshop_t%:}; export PATH; }`,
-    `__workshop_dir_path() { case ":$PATH:" in *":$1:"*) return 0 ;; esac; PATH="$1:$PATH"; export PATH; __workshop_dir_undo="__workshop_dir_unpath $(__workshop_q "$1")
-$__workshop_dir_undo"; }`,
-    `__workshop_dir_leave() { __workshop_dir_undo="$1
-$__workshop_dir_undo"; }`,
-    `__workshop_dir_reset() { if [ -n "$__workshop_dir_undo" ]; then eval "$__workshop_dir_undo"; fi; __workshop_dir_undo=''; }`,
-    `__workshop_dir_hook() { [ "$PWD" = "\${__workshop_dir_pwd-}" ] && return 0; __workshop_dir_pwd=$PWD; __workshop_d=$PWD; __workshop_f=''; while :; do if [ -f "$__workshop_d/${dirProfileFile}" ]; then __workshop_f="$__workshop_d/${dirProfileFile}\${__workshop_f:+
-$__workshop_f}"; fi; [ "$__workshop_d" = / ] && break; __workshop_d=\${__workshop_d%/*}; [ -n "$__workshop_d" ] || __workshop_d=/; done; [ "$__workshop_f" = "\${__workshop_dir_sig-}" ] && return 0; __workshop_dir_reset; __workshop_dir_sig=$__workshop_f; if [ -n "$__workshop_f" ]; then eval "$(WORKSHOP_DIRFILES="$__workshop_f" command workshop profile load --shell ${shell})"; fi; return 0; }`,
-    ...registration,
-  ];
-}
-
-function renderDirHookFish(): string[] {
-  return [
-    `set -g __workshop_dir_undo`,
-    `function __workshop_dir_alias; if functions -q $argv[1]; functions -c $argv[1] __workshop_prev_$argv[1]; set -ga __workshop_dir_undo "functions -e $argv[1]; functions -c __workshop_prev_$argv[1] $argv[1]; functions -e __workshop_prev_$argv[1]"; else; set -ga __workshop_dir_undo "functions -e $argv[1]"; end; alias $argv[1] $argv[2]; end`,
-    `function __workshop_dir_env; if set -q $argv[1]; set -ga __workshop_dir_undo "set -gx $argv[1] "(string escape -- "$$argv[1]"); else; set -ga __workshop_dir_undo "set -e $argv[1]"; end; set -gx $argv[1] $argv[2]; end`,
-    `function __workshop_dir_path; contains -- $argv[1] $PATH; and return 0; set -ga __workshop_dir_undo "set -gx PATH (string match -v -- "(string escape -- $argv[1])" \\$PATH)"; set -gx PATH $argv[1] $PATH; end`,
-    `function __workshop_dir_leave; set -g __workshop_dir_undo $argv[1] $__workshop_dir_undo; end`,
-    `function __workshop_dir_reset; for c in $__workshop_dir_undo; eval $c; end; set -g __workshop_dir_undo; end`,
-    `function __workshop_dir_hook --on-variable PWD; test "$PWD" = "$__workshop_dir_pwd"; and return 0; set -g __workshop_dir_pwd $PWD; set -l d $PWD; set -l f; while true; if test -f "$d/${dirProfileFile}"; set f "$d/${dirProfileFile}" $f; end; test "$d" = /; and break; set d (path dirname $d); end; test "$f" = "$__workshop_dir_sig"; and return 0; __workshop_dir_reset; set -g __workshop_dir_sig "$f"; if test -n "$f"; env WORKSHOP_DIRFILES=(string join \\n -- $f | string collect) workshop profile load --shell fish | source; end; end`,
-    `__workshop_dir_hook`,
-  ];
 }
 
 function aliasText(
@@ -3572,13 +3521,11 @@ function renderPosix(shell: "bash" | "zsh", op: ShellOp): string[] {
         `if command -v eza >/dev/null 2>&1; then ${set || ":"}; else ${plain || ":"}; fi`,
       ];
     }
-    case "dirhook":
-      return renderDirHookPosix(shell);
     case "reload":
       // After a successful `workshop update` or `workshop apply`, re-source this init in
       // the shell you are in. Always redefined, so a reload refreshes the function too.
       return [
-        `workshop() { WORKSHOP_RELOAD=1 command workshop "$@"; __workshop_rc=$?; if [ "$__workshop_rc" -eq 0 ]; then case " $* " in *" --check "*|*" --json "*|*" --help "*|*" -h "*) ;; *) case "$1" in update|apply) eval "$(command workshop shell ${shell})" ;; profile) __workshop_dir_pwd=''; __workshop_dir_sig=reload; __workshop_dir_hook ;; esac ;; esac; fi; return "$__workshop_rc"; }`,
+        `workshop() { WORKSHOP_RELOAD=1 command workshop "$@"; __workshop_rc=$?; if [ "$__workshop_rc" -eq 0 ]; then case " $* " in *" --check "*|*" --json "*|*" --help "*|*" -h "*) ;; *) case "$1" in update|apply) eval "$(command workshop shell ${shell})" ; ;; esac ;; esac; fi; return "$__workshop_rc"; }`,
       ];
     case "wrap":
       return [
@@ -3678,11 +3625,9 @@ function renderFish(op: ShellOp): string[] {
         : "functions -q ll; or alias ll 'ls -al'";
       return [`if command -sq eza; ${set || "true"}; else; ${plain}; end`];
     }
-    case "dirhook":
-      return renderDirHookFish();
     case "reload":
       return [
-        `function workshop --description 'workshop; re-sources this shell after update or apply'; env WORKSHOP_RELOAD=1 workshop $argv; set -l __workshop_rc $status; if test $__workshop_rc -eq 0; and not contains -- --check $argv; and not contains -- --json $argv; and not contains -- --help $argv; if contains -- "$argv[1]" update apply; command workshop shell fish | source; else if test "$argv[1]" = profile; set -g __workshop_dir_pwd ""; set -g __workshop_dir_sig reload; __workshop_dir_hook; end; end; return $__workshop_rc; end`,
+        `function workshop --description 'workshop; re-sources this shell after update or apply'; env WORKSHOP_RELOAD=1 workshop $argv; set -l __workshop_rc $status; if test $__workshop_rc -eq 0; and not contains -- --check $argv; and not contains -- --json $argv; and not contains -- --help $argv; if contains -- "$argv[1]" update apply; command workshop shell fish | source; end; end; return $__workshop_rc; end`,
       ];
     case "wrap":
       return [
@@ -3765,9 +3710,6 @@ function renderPwsh(op: ShellOp): string[] {
         `if (Get-Command eza -CommandType Application -ErrorAction SilentlyContinue) { ${set || ";"} }${plain}`,
       ];
     }
-    case "dirhook":
-      // PowerShell has no safe hook for this yet; use `workshop profile list` there.
-      return [];
     case "reload":
       // A function can't define things in the global scope PowerShell shows you,
       // so pwsh gets advice from the CLI instead (see reloadAdvice).
@@ -4987,8 +4929,7 @@ export type AgentContext = {
   tools: Array<{ name: string; version: string }>;
   /** Checks that are not fine, each with what to do about it. */
   problems: string[];
-  /** Directory profile files above the current directory and whether each is trusted. */
-  dirProfiles: Array<{ file: string; status: string }>;
+  /** The profile.d profiles that match this machine. */
   profiles: string[];
   sandbox: { bwrap: boolean; socat: boolean };
 };
@@ -4997,7 +4938,6 @@ async function agentContext(ctx: Context): Promise<AgentContext> {
   const effective = await loadEffective(ctx);
   const report = await doctor(ctx);
   const receipt = await readReceipt(ctx);
-  const state = await readState(ctx);
   const cwd = process.cwd();
   const top = git(cwd, "rev-parse", "--show-toplevel");
   const has = (name: string) =>
@@ -5043,12 +4983,6 @@ async function agentContext(ctx: Context): Promise<AgentContext> {
     problems: report.checks
       .filter((c) => c.status !== "ok")
       .map((c) => `${c.check}: ${c.detail}`),
-    dirProfiles: await Promise.all(
-      dirProfileChain(cwd).map(async (file) => ({
-        file: tilde(ctx, file),
-        status: (await dirFileStatus(ctx, file, state.trusted)).status.kind,
-      })),
-    ),
     profiles: effective.profiles.filter((p) => p.matched).map((p) => p.id),
     sandbox: { bwrap: has("bwrap"), socat: has("socat") },
   };
@@ -5078,7 +5012,6 @@ function printAgentContext(c: AgentContext): void {
     `bwrap ${c.sandbox.bwrap ? "yes" : "NO"}, socat ${c.sandbox.socat ? "yes" : "NO"}`,
   );
   if (c.profiles.length) line("profiles", c.profiles.join(", "));
-  for (const d of c.dirProfiles) line("dir profile", `${d.file} (${d.status})`);
   for (const problem of c.problems) line("problem", problem);
 }
 
@@ -5742,8 +5675,6 @@ export type State = {
   sshHintFor?: string;
   /** What the owner said about Nerd Fonts in the terminal they look at. */
   fonts?: { kind: FontWord; at: string };
-  /** `.workshop.profile.ts` files the owner trusted: real path to the SHA-256 of what they read. */
-  trusted?: Record<string, string>;
   update: UpdateCheck;
 };
 const emptyState: State = { version: 1, update: { kind: "never" } };
@@ -5829,9 +5760,6 @@ export async function readState(ctx: Context): Promise<State> {
       (v["githubReminderAt"] === undefined ||
         typeof v["githubReminderAt"] === "string") &&
       (v["sshHintFor"] === undefined || typeof v["sshHintFor"] === "string") &&
-      (v["trusted"] === undefined ||
-        (isObject(v["trusted"]) &&
-          Object.values(v["trusted"]).every((h) => typeof h === "string"))) &&
       (v["fonts"] === undefined ||
         (isObject(v["fonts"]) &&
           member(fontWords, v["fonts"]["kind"]) &&
@@ -6807,333 +6735,48 @@ async function sshHostRemove(ctx: Context, alias: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Directory profiles: `.workshop.profile.ts`, trusted by content hash
+// Directory profiles are mise's: a `mise.toml` sets env, PATH, tools and tasks when
+// your shell enters the folder, and mise asks you to trust the file first.
 // ---------------------------------------------------------------------------
 
-export type DirStatus =
-  | { kind: "trusted"; hash: string }
-  | { kind: "untrusted"; hash: string }
-  | { kind: "changed"; hash: string }
-  | { kind: "blocked"; reason: string };
-export type DirFile = { file: string; status: DirStatus };
-export type DirLoaded = {
-  file: string;
-  matched: boolean;
-  config: DirectoryContribution;
-};
-export type DirEffective = {
-  files: DirFile[];
-  loaded: DirLoaded[];
-  /** Which file set each alias, variable or PATH entry (the nearest wins). */
-  source: Record<string, string>;
-  aliases: Record<string, AliasValue>;
-  env: Record<string, string>;
-  path: string[];
-  enter: AliasValue[];
-  leave: AliasValue[];
-};
+export const dirProfileFile = "mise.toml";
+const dirProfileScaffold = `# Per-directory settings, applied by mise (https://mise.jdx.dev) when your shell enters this folder.
+# 🚨 DANGER: once you run \`workshop profile allow\`, tasks, hooks and templates in this file
+# run with NO LIMITS, as you. Read every line before you trust it; any edit un-trusts it.
+[env]
+# MY_VAR = "value"
+# _.path = ["./bin"]
 
-/** Every `.workshop.profile.ts` from `start` up to the root, farthest first. */
-export function dirProfileChain(
-  start: string,
-  isFile: (path: string) => boolean = (p) => existsSync(p),
-): string[] {
-  const found: string[] = [];
-  let dir = resolve(start);
-  for (;;) {
-    const file = join(dir, dirProfileFile);
-    if (isFile(file)) found.unshift(file);
-    const up = dirname(dir);
-    if (up === dir) break;
-    dir = up;
-  }
-  return found;
-}
-
-async function dirFileStatus(
-  _ctx: Context,
-  file: string,
-  trusted: Record<string, string> | undefined,
-): Promise<DirFile> {
-  try {
-    const info = await stat(file); // links are followed: the content hash is the trust
-    if (!info.isFile())
-      return {
-        file,
-        status: { kind: "blocked", reason: "is not a file" },
-      };
-    // No owner or mode rules: the content hash is the trust, and any edit
-    // (by anyone) makes the file untrusted again.
-    const hash = createHash("sha256")
-      .update(await readFile(file))
-      .digest("hex");
-    const known = trusted?.[await realpath(file)];
-    return {
-      file,
-      status:
-        known === undefined
-          ? { kind: "untrusted", hash }
-          : known === hash
-            ? { kind: "trusted", hash }
-            : { kind: "changed", hash },
-    };
-  } catch (error) {
-    return {
-      file,
-      status: { kind: "blocked", reason: (error as Error).message },
-    };
-  }
-}
-
-/** Why a setting is rejected here: these are applied by `workshop apply`, not by a shell. */
-const machineWideKeys = [
-  "workspacesHome",
-  "prompt",
-  "toolManager",
-  "tools",
-  "agents",
-  "agentsFile",
-  "repositories",
-];
-
-function validateShellCode(value: unknown, at: string): void {
-  if (typeof value === "string") return;
-  if (!isObject(value))
-    fail(at, "must be a string or { posix, fish, pwsh } of shell code");
-  for (const [k, v] of Object.entries(value))
-    if (!["posix", "fish", "pwsh"].includes(k) || typeof v !== "string")
-      fail(`${at}.${k}`, "must be posix, fish or pwsh with a string value");
-}
-
-/**
- * Run one trusted file in place, with no limits: it is your TypeScript, so it
- * may import anything and do anything you can. The file is hashed again after
- * it ran, and a file that changed meanwhile is discarded.
- */
-async function importDirProfile(
-  ctx: Context,
-  file: string,
-  hash?: string,
-): Promise<{ selector: Selector; config: DirectoryContribution }> {
-  const module: Record<string, unknown> = await import(
-    `${pathToFileURL(file).href}?${Date.now()}`
-  );
-  if (
-    hash &&
-    createHash("sha256")
-      .update(await readFile(file))
-      .digest("hex") !== hash
-  )
-    throw new Error("the file changed while it was loading; ignored");
-  for (const key of Object.keys(module))
-    if (!["selector", "config"].includes(key))
-      fail(key, "is not a profile export (use selector, config)");
-  const selector = module["selector"] ?? { kind: "always" };
-  validateSelector(selector, "private"); // yours alone: every selector is allowed
-  const raw = module["config"] ?? {};
-  if (!isObject(raw)) fail("config", "must be an object");
-  const { onEnter, onLeave, ...rest } = raw;
-  for (const key of Object.keys(rest))
-    if (machineWideKeys.includes(key))
-      fail(
-        `config.${key}`,
-        "is applied by `workshop apply` for the whole machine, so a directory profile can't change it",
-      );
-  if (onEnter !== undefined) validateShellCode(onEnter, "config.onEnter");
-  if (onLeave !== undefined) validateShellCode(onLeave, "config.onLeave");
-  validateConfig({ ...rest });
-  const config = rest as DirectoryContribution;
-  const base = dirname(file);
-  return {
-    selector,
-    config: {
-      ...(config.aliases ? { aliases: config.aliases } : {}),
-      ...(config.env ? { env: config.env } : {}),
-      ...(config.path
-        ? { path: config.path.map((p) => resolve(base, expandHome(ctx, p))) }
-        : {}),
-      ...(onEnter !== undefined ? { onEnter: onEnter as AliasValue } : {}),
-      ...(onLeave !== undefined ? { onLeave: onLeave as AliasValue } : {}),
-    },
-  };
-}
-
-/** The trusted files at `start` and above, merged: farthest first, nearest wins. */
-export async function effectiveDirProfile(
-  ctx: Context,
-  start: string,
-  options: { facts?: FactSource } = {},
-): Promise<DirEffective> {
-  const state = await readState(ctx);
-  const files: DirFile[] = [];
-  for (const file of dirProfileChain(start))
-    files.push(await dirFileStatus(ctx, file, state.trusted));
-  const facts = options.facts ?? factSource(ctx);
-  const out: DirEffective = {
-    files,
-    loaded: [],
-    source: {},
-    aliases: {},
-    env: {},
-    path: [],
-    enter: [],
-    leave: [],
-  };
-  for (const f of files) {
-    if (f.status.kind !== "trusted") continue;
-    const { selector, config } = await importDirProfile(
-      ctx,
-      f.file,
-      f.status.hash,
-    );
-    const matched = matches(selector, facts);
-    out.loaded.push({ file: f.file, matched, config });
-    if (!matched) continue;
-    for (const [k, v] of Object.entries(config.aliases ?? {})) {
-      out.aliases[k] = v;
-      out.source[`alias ${k}`] = f.file;
-    }
-    for (const [k, v] of Object.entries(config.env ?? {})) {
-      out.env[k] = v;
-      out.source[`env ${k}`] = f.file;
-    }
-    for (const dir of config.path ?? []) {
-      out.path = [dir, ...out.path.filter((p) => p !== dir)];
-      out.source[`path ${dir}`] = f.file;
-    }
-    if (config.onEnter !== undefined) out.enter.push(config.onEnter);
-    if (config.onLeave !== undefined) out.leave.push(config.onLeave);
-  }
-  return out;
-}
-
-/** Shell code that applies the effective profile through the hook's helpers. */
-export function renderDirProfile(
-  shell: Shell,
-  effective: DirEffective,
-): string {
-  if (shell === "pwsh")
-    throw new UsageError(
-      "Directory profiles are not available in PowerShell yet.",
-    );
-  const quote = shell === "fish" ? quoteFish : quotePosix;
-  const flavor = shell === "fish" ? "fish" : "posix";
-  const lines: string[] = [];
-  for (const [name, value] of Object.entries(effective.env))
-    lines.push(`__workshop_dir_env ${name} ${quote(value)}`);
-  for (const [name, value] of Object.entries(effective.aliases)) {
-    const text = aliasText(value, flavor);
-    if (text !== undefined)
-      lines.push(`__workshop_dir_alias ${name} ${quote(text)}`);
-  }
-  // The farthest entry goes in first, so the nearest ends up first on PATH.
-  for (const dir of [...effective.path].reverse())
-    lines.push(`__workshop_dir_path ${quote(dir)}`);
-  // Your own shell code last: it sees the env, aliases and PATH above.
-  for (const code of effective.enter) {
-    const text = aliasText(code, flavor);
-    if (text !== undefined) lines.push(text);
-  }
-  for (const code of effective.leave) {
-    const text = aliasText(code, flavor);
-    if (text !== undefined) lines.push(`__workshop_dir_leave ${quote(text)}`);
-  }
-  return lines.join("\n") + (lines.length ? "\n" : "");
-}
-
-/** What the prompt hook runs: print shell code on stdout, notices on stderr. Never fails a shell. */
-async function profileLoad(ctx: Context, shellName: string): Promise<number> {
-  const shell = member(shells, shellName) ? shellName : undefined;
-  if (!shell || shell === "pwsh") return 0;
-  try {
-    const starts = (ctx.env["WORKSHOP_DIRFILES"] ?? "")
-      .split("\n")
-      .filter(Boolean);
-    const start = starts.length
-      ? dirname(starts[starts.length - 1]!)
-      : process.cwd();
-    // Your profile is a program and may print; stdout is shell code, so keep it clean.
-    const write = process.stdout.write.bind(process.stdout);
-    const log = console.log;
-    process.stdout.write = process.stderr.write.bind(process.stderr) as never;
-    console.log = console.error;
-    let effective: DirEffective;
-    try {
-      effective = await effectiveDirProfile(ctx, start);
-    } finally {
-      process.stdout.write = write as never;
-      console.log = log;
-    }
-    const tty =
-      !!process.stderr.isTTY &&
-      !ctx.env["NO_COLOR"] &&
-      ctx.env["TERM"] !== "dumb";
-    const c = (code: string, t: string) =>
-      tty ? `\x1b[${code}m${t}\x1b[0m` : t;
-    for (const f of effective.files) {
-      const where = tilde(ctx, f.file);
-      switch (f.status.kind) {
-        case "trusted":
-          break;
-        case "untrusted":
-        case "changed":
-          process.stderr.write(
-            `${c("1;33", `🔒 workshop: ${where} ${f.status.kind === "changed" ? "changed since you trusted it" : "is not trusted yet"}.`)} ${c("36", "Read it, then run:")} ${c("1;32", "workshop profile allow")}\n`,
-          );
-          break;
-        case "blocked":
-          process.stderr.write(
-            `${c("1;31", `⛔ workshop: ${where} ignored: ${f.status.reason}.`)}\n`,
-          );
-          break;
-        default:
-          assertNever(f.status);
-      }
-    }
-    const used = effective.loaded.filter((l) => l.matched);
-    if (used.length) {
-      const n =
-        Object.keys(effective.aliases).length +
-        Object.keys(effective.env).length +
-        effective.path.length;
-      process.stderr.write(
-        `${c("2", `📂 workshop: ran ${used.map((l) => tilde(ctx, l.file)).join(", ")} ⚠️  trusted, no limits (${n} setting${n === 1 ? "" : "s"}; workshop profile show)`)}\n`,
-      );
-    }
-    process.stdout.write(renderDirProfile(shell, effective));
-  } catch (error) {
-    process.stderr.write(
-      `workshop: directory profile skipped: ${(error as Error).message}\n`,
-    );
-  }
-  return 0;
-}
-
-const dirProfileScaffold = `// Per-directory workshop profile.
-// 🚨 DANGER: once you run \`workshop profile allow\`, this file runs with NO LIMITS, as you,
-// every time your shell enters this directory. Any edit makes it untrusted again.
-//
-// It applies while your shell is in this directory or below, and aliases, env and PATH
-// are put back when you leave. It is ordinary TypeScript: import anything, run anything.
-
-// Optional: limit where it applies (platform, distro, has, env, hostname, machine, all, any, not).
-export const selector = { kind: "always" };
-
-export const config = {
-  aliases: {
-    // t: "bun test",
-  },
-  env: {
-    // APP_ENV: "development",
-  },
-  path: [
-    // "node_modules/.bin", // relative to this directory
-  ],
-  // Shell code to run on entering and leaving (a string, or { posix, fish }):
-  // onEnter: "echo entering",
-  // onLeave: "echo leaving",
-};
+[tools]
+# node = "lts"
 `;
+
+function runMise(
+  ctx: Context,
+  args: string[],
+  inherit: boolean,
+): { code: number; out: string } {
+  const r = Bun.spawnSync([miseBinaryFor(ctx), ...args], {
+    env: cleanEnv(ctx.env),
+    cwd: process.cwd(),
+    stdin: "ignore",
+    stdout: inherit ? "inherit" : "pipe",
+    stderr: inherit ? "inherit" : "pipe",
+  });
+  return {
+    code: r.exitCode ?? 1,
+    out: inherit
+      ? ""
+      : `${r.stdout?.toString() ?? ""}${r.stderr?.toString() ?? ""}`,
+  };
+}
+
+async function dirTarget(fileArg: string | undefined): Promise<string> {
+  const target = resolve(fileArg ?? process.cwd());
+  return target.endsWith(dirProfileFile)
+    ? target
+    : join(target, dirProfileFile);
+}
 
 async function profileInit(ctx: Context): Promise<void> {
   const file = join(process.cwd(), dirProfileFile);
@@ -7144,29 +6787,10 @@ async function profileInit(ctx: Context): Promise<void> {
     );
   await writeFile(file, dirProfileScaffold, { mode: 0o644 });
   say(`Created ${tilde(ctx, file)}.`, "success");
-  console.log(
+  say(
     "Edit it, then trust it with:  workshop profile allow   (🚨 a trusted file runs with NO limits, as you)",
+    "action",
   );
-}
-
-async function dirTarget(
-  ctx: Context,
-  fileArg: string | undefined,
-): Promise<string> {
-  if (fileArg) {
-    const file = resolve(process.cwd(), fileArg);
-    return file.endsWith(dirProfileFile) ||
-      !(await exists(join(file, dirProfileFile)))
-      ? file
-      : join(file, dirProfileFile);
-  }
-  const chain = dirProfileChain(process.cwd());
-  const nearest = chain.at(-1);
-  if (!nearest)
-    throw new UsageError(
-      `No ${dirProfileFile} in ${tilde(ctx, process.cwd())} or above. Create one with workshop profile init.`,
-    );
-  return nearest;
 }
 
 async function profileAllow(
@@ -7178,35 +6802,24 @@ async function profileAllow(
     throw new UsageError(
       "An AI agent can't trust a profile file: trusting one lets it run any code as you. Read the file yourself, then run `workshop profile allow` in your own terminal.",
     );
-  const file = await dirTarget(ctx, fileArg);
-  const entry = await dirFileStatus(ctx, file, undefined);
-  if (entry.status.kind === "blocked")
-    throw new UsageError(`${tilde(ctx, file)}: ${entry.status.reason}.`);
-  const state = await readState(ctx);
-  const real = await realpath(file);
-  if (state.trusted?.[real] === entry.status.hash)
-    return say(
-      `${tilde(ctx, file)} is already trusted. No changes needed.`,
-      "success",
+  const file = await dirTarget(fileArg);
+  const text = await readText(file);
+  if (text === undefined)
+    throw new UsageError(
+      `No ${dirProfileFile} at ${tilde(ctx, file)}. Create one with workshop profile init.`,
     );
   console.log(
     paint(
       "red",
       paint(
         "bold",
-        "🚨⚠️  DANGER: this file is a TypeScript program. Once you trust it, it runs with NO LIMITS, as you, every time your shell enters its directory.",
+        "🚨⚠️  DANGER: once you trust this file, its tasks, hooks and templates run with NO LIMITS, as you, every time your shell enters its directory.",
       ),
-    ),
-  );
-  console.log(
-    paint(
-      "yellow",
-      "   It can read and change any of your files, run any command, use the network, and see your environment and secrets. Read every line:",
     ),
   );
   console.log(paint("cyan", `   ${tilde(ctx, file)}`));
   console.log("");
-  console.log((await readText(file)) ?? "");
+  console.log(text);
   if (!options.yes) {
     if (!process.stdin.isTTY)
       throw new UsageError(
@@ -7218,85 +6831,30 @@ async function profileAllow(
     });
     if (clack.isCancel(ok) || !ok) throw new UsageError("Nothing was changed.");
   }
-  const hash = entry.status.hash;
-  await patchState(ctx, (st) => ({
-    ...st,
-    trusted: { ...st.trusted, [real]: hash },
-  }));
+  const r = runMise(ctx, ["trust", file], false);
+  if (r.code !== 0) throw new UsageError(`mise trust failed: ${r.out.trim()}`);
   say(
-    `⚠️  Trusted ${tilde(ctx, file)}. It runs with NO limits as you; any edit makes it untrusted again.`,
+    `⚠️  Trusted ${tilde(ctx, file)} (mise records it). It runs with NO limits as you; any edit makes it untrusted again.`,
     "success",
   );
 }
 
 async function profileDeny(
-  ctx: Context,
   fileArg: string | undefined,
+  ctx: Context,
 ): Promise<void> {
-  const file = await dirTarget(ctx, fileArg);
-  const real = await realpath(file).catch(() => file);
-  const state = await readState(ctx);
-  if (state.trusted?.[real] === undefined)
-    return say(
-      `${tilde(ctx, file)} is not trusted. No changes needed.`,
-      "success",
-    );
-  await patchState(ctx, (st) => {
-    const { [real]: _gone, ...rest } = st.trusted ?? {};
-    return { ...st, trusted: rest };
-  });
+  const file = await dirTarget(fileArg);
+  const r = runMise(ctx, ["trust", "--untrust", file], false);
+  if (r.code !== 0) throw new UsageError(`mise trust failed: ${r.out.trim()}`);
   say(`No longer trusting ${tilde(ctx, file)}.`, "success");
 }
 
-const scanSkip = new Set([
-  "node_modules",
-  ".git",
-  ".cache",
-  ".venv",
-  "venv",
-  "target",
-  "dist",
-  "build",
-]);
-
-/** Every `.workshop.profile.ts` under `root`, to `maxDepth` levels. Skips vendored folders and never follows links. */
-export function scanDirProfiles(
-  root: string,
-  maxDepth = 6,
-  limit = 20000,
-): string[] {
-  const found: string[] = [];
-  let seen = 0;
-  const walk = (dir: string, depth: number) => {
-    if (seen > limit) return;
-    let entries: import("node:fs").Dirent[];
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      seen++;
-      if (entry.name === dirProfileFile && !entry.isDirectory())
-        found.push(join(dir, entry.name));
-      else if (
-        entry.isDirectory() &&
-        !entry.isSymbolicLink() &&
-        depth < maxDepth &&
-        !scanSkip.has(entry.name)
-      )
-        walk(join(dir, entry.name), depth + 1);
-    }
-  };
-  walk(resolve(root), 0);
-  return found.sort();
+/** The mise configs that apply here, and whether you trust them. */
+function profileList(ctx: Context, json: boolean): void {
+  const r = runMise(ctx, ["config", "ls", ...(json ? ["--json"] : [])], false);
+  process.stdout.write(r.out);
+  if (r.code !== 0) process.exitCode = r.code;
 }
-
-type DirListing = {
-  file: string;
-  scope: "here" | "below" | "elsewhere" | "gone";
-  status: DirStatus | { kind: "gone" };
-};
 
 // ---------------------------------------------------------------------------
 // profile catalog: what each profile.d file is, whether it applies here, how to use it
@@ -7548,215 +7106,6 @@ async function profileCatalog(
   if (off.length) console.log(`\nNot active here\n${off.map(row).join("\n")}`);
   console.log(
     "\nDetails and how to turn one on: workshop profile catalog <name>   Guide: workshop profile catalog <name> --docs",
-  );
-}
-
-async function profileList(
-  ctx: Context,
-  options: { json?: boolean; all?: boolean; depth?: string },
-): Promise<void> {
-  const depth = options.depth === undefined ? 6 : Number(options.depth);
-  if (!Number.isInteger(depth) || depth < 0)
-    throw new UsageError("--depth must be a whole number, 0 or more.");
-  const state = await readState(ctx);
-  const cwd = process.cwd();
-  const above = dirProfileChain(cwd);
-  const roots = [cwd];
-  if (options.all) {
-    const { config } = await loadEffective(ctx);
-    roots.push(workspacesRoot(ctx, config));
-    for (const repo of config.repositories ?? [])
-      roots.push(repoPath(ctx, config, repo));
-  }
-  const files = new Map<string, DirListing["scope"]>();
-  for (const f of above) files.set(f, "here");
-  for (const root of roots)
-    for (const f of scanDirProfiles(root, depth))
-      if (!files.has(f))
-        files.set(
-          f,
-          f.startsWith(cwd + sep) || dirname(f) === cwd ? "below" : "elsewhere",
-        );
-  const rows: DirListing[] = [];
-  for (const [file, scope] of [...files].sort(([a], [b]) => a.localeCompare(b)))
-    rows.push({
-      file,
-      scope,
-      status: (await dirFileStatus(ctx, file, state.trusted)).status,
-    });
-  // Trust entries whose file is gone: harmless, but worth cleaning up.
-  const known = new Set(
-    await Promise.all([...files.keys()].map((f) => realpath(f).catch(() => f))),
-  );
-  for (const path of Object.keys(state.trusted ?? {}))
-    if (!existsSync(path) && !known.has(path))
-      rows.push({ file: path, scope: "gone", status: { kind: "gone" } });
-  if (options.json) return console.log(JSON.stringify(rows, null, 2));
-  if (!rows.length)
-    return say(
-      `No ${dirProfileFile} ${options.all ? "found in this directory, above or below it, your workspaces or your checkouts" : `in ${tilde(ctx, cwd)}, above it or below it`}. Create one with workshop profile init${options.all ? "" : ", or look wider with workshop profile list --all"}.`,
-      "pending",
-    );
-  const detail = (r: DirListing): string => {
-    const st = r.status;
-    const where = {
-      here: "applies here",
-      below: "below here",
-      elsewhere: "elsewhere",
-      gone: "",
-    }[r.scope];
-    switch (st.kind) {
-      case "trusted":
-        return `trusted, runs with no limits (${where})`;
-      case "untrusted":
-        return `NOT trusted yet, does nothing (${where}); read it, then workshop profile allow ${tilde(ctx, r.file)}`;
-      case "changed":
-        return `CHANGED since you trusted it, does nothing (${where}); workshop profile allow ${tilde(ctx, r.file)}`;
-      case "blocked":
-        return `ignored: ${st.reason}`;
-      case "gone":
-        return "trusted once, but the file is gone (workshop profile prune)";
-      default:
-        return assertNever(st);
-    }
-  };
-  printChecks(
-    rows.map((r) => ({
-      check: tilde(ctx, r.file),
-      status:
-        r.status.kind === "trusted"
-          ? ("ok" as const)
-          : r.status.kind === "blocked"
-            ? ("missing" as const)
-            : ("warn" as const),
-      detail: detail(r),
-    })),
-  );
-  const count = (k: string) => rows.filter((r) => r.status.kind === k).length;
-  say(
-    `${rows.length} file(s): ${count("trusted")} trusted, ${count("untrusted")} not trusted, ${count("changed")} changed, ${count("blocked")} ignored, ${count("gone")} gone.`,
-    "action",
-  );
-  if (!options.all)
-    console.log(
-      "  Look wider (your workspaces and registered checkouts): workshop profile list --all",
-    );
-}
-
-async function profilePrune(ctx: Context): Promise<void> {
-  const state = await readState(ctx);
-  const gone = Object.keys(state.trusted ?? {}).filter((p) => !existsSync(p));
-  if (!gone.length)
-    return say("No stale trust entries. No changes needed.", "success");
-  await patchState(ctx, (st) => ({
-    ...st,
-    trusted: Object.fromEntries(
-      Object.entries(st.trusted ?? {}).filter(([p]) => existsSync(p)),
-    ),
-  }));
-  say(
-    `Forgot trust for ${gone.length} file(s) that no longer exist.`,
-    "success",
-  );
-  for (const p of gone) console.log(`  ${tilde(ctx, p)}`);
-}
-
-async function profileShow(ctx: Context, json: boolean): Promise<void> {
-  const e = await effectiveDirProfile(ctx, process.cwd());
-  if (json)
-    return console.log(
-      JSON.stringify(
-        {
-          files: e.files,
-          aliases: e.aliases,
-          env: e.env,
-          path: e.path,
-          source: e.source,
-        },
-        null,
-        2,
-      ),
-    );
-  const rows: Check[] = [];
-  for (const [k, v] of Object.entries(e.aliases))
-    rows.push({
-      check: `alias ${k}`,
-      status: "ok",
-      detail: `${aliasText(v, "posix") ?? aliasText(v, "pwsh") ?? ""}  (${tilde(ctx, e.source[`alias ${k}`]!)})`,
-    });
-  for (const [k, v] of Object.entries(e.env))
-    rows.push({
-      check: `env ${k}`,
-      status: "ok",
-      detail: `${v}  (${tilde(ctx, e.source[`env ${k}`]!)})`,
-    });
-  for (const dir of e.path)
-    rows.push({
-      check: "path",
-      status: "ok",
-      detail: `${tilde(ctx, dir)}  (${tilde(ctx, e.source[`path ${dir}`]!)})`,
-    });
-  if (!rows.length) {
-    const waiting = e.files.filter((f) => f.status.kind !== "trusted").length;
-    return say(
-      waiting
-        ? `Nothing applies yet: ${waiting} file(s) wait for workshop profile allow.`
-        : `Nothing applies here. Create ${dirProfileFile} with workshop profile init.`,
-      "pending",
-    );
-  }
-  printChecks(rows);
-}
-
-async function profileWhy(
-  ctx: Context,
-  name: string,
-  json = false,
-): Promise<void> {
-  const e = await effectiveDirProfile(ctx, process.cwd());
-  const hits = Object.keys(e.source).filter(
-    (k) => k.endsWith(` ${name}`) || k === name,
-  );
-  if (!hits.length)
-    throw new UsageError(`${name} is not set by a directory profile here.`);
-  if (json)
-    return console.log(
-      JSON.stringify(
-        hits.map((k) => ({ key: k, file: tilde(ctx, e.source[k]!) })),
-        null,
-        2,
-      ),
-    );
-  for (const k of hits)
-    say(`${k} comes from ${tilde(ctx, e.source[k]!)}`, "success");
-}
-
-async function profileCheck(
-  ctx: Context,
-  fileArg: string | undefined,
-  json = false,
-): Promise<void> {
-  const file = await dirTarget(ctx, fileArg);
-  const state = await readState(ctx);
-  const entry = await dirFileStatus(ctx, file, state.trusted);
-  if (entry.status.kind === "blocked")
-    throw new UsageError(`${tilde(ctx, file)}: ${entry.status.reason}.`);
-  if (entry.status.kind !== "trusted")
-    throw new UsageError(
-      `${tilde(ctx, file)} is not trusted, and checking it would run it. Read it, then run workshop profile allow.`,
-    );
-  const { config } = await importDirProfile(ctx, file);
-  const n =
-    Object.keys(config.aliases ?? {}).length +
-    Object.keys(config.env ?? {}).length +
-    (config.path?.length ?? 0);
-  if (json)
-    return console.log(
-      JSON.stringify({ file: tilde(ctx, file), valid: true, settings: n }),
-    );
-  say(
-    `${tilde(ctx, file)} is valid (${n} setting${n === 1 ? "" : "s"}).`,
-    "success",
   );
 }
 
@@ -8681,20 +8030,16 @@ export async function buildCli(
   const profile = program
     .command("profile")
     .description(
-      `⚠️  Per-directory profiles: ${dirProfileFile} files that set aliases, env, PATH and shell code while you are inside. Once trusted they run with NO limits, as you`,
+      `⚠️  Per-directory settings: a ${dirProfileFile} (run by mise) that sets env, PATH, tools and tasks while you are inside. Once trusted its tasks and hooks run with NO limits, as you`,
     );
   profile
     .command("list", { isDefault: true })
     .alias("ls")
     .description(
-      "Find profile files here, above and below, and show which you trust (--all: workspaces and checkouts too)",
+      "The mise config files that apply here, and whether mise trusts them",
     )
-    .option("--all", "also scan your workspaces root and registered checkouts")
-    .option("--depth <n>", "how many folders deep to look (default 6)")
     .option("--json", "print JSON")
-    .action(async (o: { json?: boolean; all?: boolean; depth?: string }) =>
-      profileList(ctx, o),
-    );
+    .action((o: { json?: boolean }) => profileList(ctx, !!o.json));
   profile
     .command("catalog")
     .description(
@@ -8711,57 +8056,25 @@ export async function buildCli(
       ) => profileCatalog(ctx, name, o),
     );
   profile
-    .command("prune")
-    .description("Forget trust for profile files that no longer exist")
-    .action(async () => profilePrune(ctx));
-  profile
-    .command("show")
-    .description("What the trusted files set here, and which file set it")
-    .option("--json", "print JSON")
-    .action(async (o: { json?: boolean }) => profileShow(ctx, !!o.json));
-  profile
     .command("allow")
     .alias("safe")
     .description(
-      "🚨 Read a profile file, then trust it. A trusted file runs with NO limits, as you; any edit un-trusts it",
+      "🚨 Read a mise.toml, then trust it. Its tasks and hooks run with NO limits, as you; any edit un-trusts it",
     )
-    .argument("[file]", "the file or its directory; default the nearest")
+    .argument("[file]", "the file or its directory; default this directory")
     .option("-y, --yes", "trust without asking (read the file first!)")
     .action(async (file: string | undefined, o: { yes?: boolean }) =>
       profileAllow(ctx, file, o),
     );
   profile
     .command("deny")
-    .description("Stop trusting a profile file")
-    .argument("[file]", "the file or its directory; default the nearest")
-    .action(async (file: string | undefined) => profileDeny(ctx, file));
+    .description("Stop trusting a mise.toml")
+    .argument("[file]", "the file or its directory; default this directory")
+    .action(async (file: string | undefined) => profileDeny(file, ctx));
   profile
     .command("init")
     .description(`Create a ${dirProfileFile} here (never overwrites)`)
     .action(async () => profileInit(ctx));
-  profile
-    .command("check")
-    .description("Validate a trusted profile file")
-    .argument("[file]", "the file or its directory; default the nearest")
-    .option("--json", "print JSON")
-    .action(async (file: string | undefined, o: { json?: boolean }) =>
-      profileCheck(ctx, file, !!o.json),
-    );
-  profile
-    .command("why")
-    .description("Which file sets an alias, variable or PATH entry here")
-    .argument("<name>", "alias, variable or directory")
-    .option("--json", "print JSON")
-    .action(async (name: string, o: { json?: boolean }) =>
-      profileWhy(ctx, name, !!o.json),
-    );
-  profile
-    .command("load", { hidden: true })
-    .description("Internal: what the shell hook evaluates")
-    .option("--shell <shell>", "bash, zsh or fish")
-    .action(async (o: { shell?: string }) => {
-      await profileLoad(ctx, o.shell ?? "");
-    });
 
   const ux = program
     .command("ux")
@@ -9104,13 +8417,6 @@ export async function main(argv: string[]): Promise<number> {
         await greet(ctx, config);
       return 0;
     }
-    if (
-      argv[0] === "profile" &&
-      argv[1] === "load" &&
-      argv[2] === "--shell" &&
-      argv.length === 4
-    )
-      return await profileLoad(ctx, argv[3]!);
     if (argv[0] === "exec") return await execWithSecrets(ctx, argv.slice(1));
     if (!versionAtLeast(Bun.version, minimumBun))
       throw new Error(

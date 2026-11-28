@@ -148,7 +148,7 @@ ws:workshop a ws:Toolkit ;
     ws:defaultTool "eza" ;
     ws:defaultTool "zoxide" ;
     ws:defaultTool "atuin" ;
-    ws:directoryProfileFile ".workshop.profile.ts" ;
+    ws:directoryProfileFile "mise.toml" ;
     ws:clientOsVariable "LC_WORKSHOP_OS" ;
     ws:sshHintSilencedBy "WORKSHOP_SSH_HINT" ;
     ws:advisesWith ws:pm-apt ;
@@ -206,14 +206,9 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-ssh-host-remove ;
     ws:hasCommand ws:cmd-profile-list ;
     ws:hasCommand ws:cmd-profile-catalog ;
-    ws:hasCommand ws:cmd-profile-prune ;
-    ws:hasCommand ws:cmd-profile-show ;
     ws:hasCommand ws:cmd-profile-allow ;
     ws:hasCommand ws:cmd-profile-deny ;
     ws:hasCommand ws:cmd-profile-init ;
-    ws:hasCommand ws:cmd-profile-check ;
-    ws:hasCommand ws:cmd-profile-why ;
-    ws:hasCommand ws:cmd-profile-load ;
     ws:hasCommand ws:cmd-ux-fonts-status ;
     ws:hasCommand ws:cmd-ux-fonts-installed ;
     ws:hasCommand ws:cmd-ux-fonts-missing ;
@@ -358,43 +353,23 @@ ws:cmd-ssh-host-remove a ws:Command ;
 ws:cmd-profile-list a ws:Command ;
     ws:name "profile list" ;
     ws:effect "query" ;
-    rdfs:comment "Find .workshop.profile.ts files here, above and below (with --all, in workspaces and checkouts) and show which are trusted. Alias ls. The default profile command." .
+    rdfs:comment "The mise config files that apply here and whether mise trusts them. Alias ls. The default profile command." .
 ws:cmd-profile-catalog a ws:Command ;
     ws:name "profile catalog" ;
     ws:effect "query" ;
     rdfs:comment "List the profile.d profiles: what each is, whether it applies to this machine and why, how to turn it on (the package command for this machine) and use it, with a link to its guide on GitHub; with a name, one in full; --docs prints its guide; --active, --json." .
-ws:cmd-profile-prune a ws:Command ;
-    ws:name "profile prune" ;
-    ws:effect "change" ;
-    rdfs:comment "Forget trust for directory profiles whose file no longer exists." .
-ws:cmd-profile-show a ws:Command ;
-    ws:name "profile show" ;
-    ws:effect "query" ;
-    rdfs:comment "What the trusted directory profiles set here, and which file set it." .
 ws:cmd-profile-allow a ws:Command ;
     ws:name "profile allow" ;
     ws:effect "change" ;
-    rdfs:comment "Read a directory profile, then trust its content hash. Alias: safe." .
+    rdfs:comment "Read a mise.toml, then have mise trust it. Refused for an agent. Alias: safe." .
 ws:cmd-profile-deny a ws:Command ;
     ws:name "profile deny" ;
     ws:effect "change" ;
-    rdfs:comment "Stop trusting a directory profile." .
+    rdfs:comment "Stop trusting a mise.toml." .
 ws:cmd-profile-init a ws:Command ;
     ws:name "profile init" ;
     ws:effect "change" ;
-    rdfs:comment "Create a .workshop.profile.ts in this directory; never overwrites." .
-ws:cmd-profile-check a ws:Command ;
-    ws:name "profile check" ;
-    ws:effect "query" ;
-    rdfs:comment "Validate a trusted directory profile." .
-ws:cmd-profile-why a ws:Command ;
-    ws:name "profile why" ;
-    ws:effect "query" ;
-    rdfs:comment "Which directory profile sets an alias, variable or PATH entry." .
-ws:cmd-profile-load a ws:Command ;
-    ws:name "profile load" ;
-    ws:effect "emit" ;
-    rdfs:comment "Internal: the shell code the prompt hook evaluates for the trusted profiles." .
+    rdfs:comment "Create a mise.toml in this directory; never overwrites." .
 ws:cmd-ux-fonts-status a ws:Command ;
     ws:name "ux fonts status" ;
     ws:effect "query" ;

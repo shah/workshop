@@ -83,14 +83,10 @@ never fail a shell.`,
 \`SHASUMS256.txt\`. The self-test uses a stub
 \`mise\`, so the first real run on a machine is the true test of installs.`,
     `The \`workshop ssh\` commands never run \`sshd\` changes: \`harden\` only prints.`,
-    `\`.workshop.profile.ts\` runs only after \`workshop profile allow\` records its
-SHA-256 in \`state.json\`, and then with NO limits on purpose (the owner's
-decision): do not add sandboxing, key allow-lists beyond what
-\`workshop apply\` owns, or ownership and mode rules. Keep the 🚨 danger text in
-\`allow\`, the help and the README. The shell hook (\`renderDirHookPosix\`,
-\`renderDirHookFish\`) must stay cheap: it may only \`[ -f ]\` up the tree and
-call \`workshop profile load\` when the list changes. \`profile load\` must never
-fail a shell, and the file's own stdout must go to stderr.`,
+    `A directory's \`mise.toml\` is mise's: \`workshop profile allow\` only runs
+\`mise trust\`, and only for a person, with NO limits on purpose (the owner's
+decision): do not add sandboxing. Keep the 🚨 danger text in \`allow\`, the
+help and the README. Agent shells get \`MISE_SAFE=1\`.`,
     `Pin npm dependencies (\`commander\`, \`chalk\`, \`@clack/prompts\`) by exact
 version in \`workshop.ts\`. \`workshop shell\` and \`workshop exec\` must not load
 them.`,
