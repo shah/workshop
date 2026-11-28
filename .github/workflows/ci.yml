@@ -18,7 +18,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Format
-        run: bun fmt --check src model tools/gen.ts tools/ontology.ts tools/check.ts tools/setup.ts tools/typecheck/lint.ts
+        run: bun fmt --check src model packages tools/gen.ts tools/ontology.ts tools/check.ts tools/setup.ts tools/typecheck/lint.ts
       - name: Check
         run: bun run check
 

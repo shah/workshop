@@ -23,7 +23,9 @@ Rules for a person or an AI agent changing anything in this repository.
   generated file; `bun run check` fails when one is stale. The model and the
   tools are strict TypeScript: no `any`, no `as` casts, tagged unions with
   exhaustive `switch` ending in `assertNever`.
-- Standalone engines live in `src/lib/` (`steps.ts`: plan and apply file
+- The document, sync and Turtle engine is `packages/docgen`; `tools/gen.ts`
+  and `tools/ontology.ts` only say what to generate, and `model/doc.ts` just
+  re-exports the algebra. Standalone engines live in `src/lib/` (`steps.ts`: plan and apply file
   steps; `advisor.ts`: detect the machine, advise installs) and `src/ext/` (`proxier.ts`). Each is one file that imports nothing
   from workshop, has a `*.test.ts` beside it, and is installed by `apply`
   (tests are not). `bun run unit` runs them. Keep behavior in

@@ -23,6 +23,7 @@
   },
   "include": [
     "../../src/**/*.ts",
+    "../../packages/**/*.ts",
     "../../tools/*.ts",
     "../../model/**/*.ts",
     "./*.ts"

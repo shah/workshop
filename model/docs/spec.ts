@@ -389,6 +389,14 @@ the platform and \`/etc/os-release\` to a package manager, build the
 paste-ready install command (\`sudo\`, or \`su -c\` where there is none), say
 what to do for a tool the manager has no package for, and compare versions
 numerically. The advisor MUST NOT install anything or run \`sudo\`.`),
+  fr("FR-088", `The document engine MUST live in \`packages/docgen\` with no
+dependency on the rest of the repository: the \`Doc\` algebra and Markdown
+renderer (\`doc.ts\`), a writer and checker for generated files that removes
+stale ones in folders it owns (\`sync.ts\`), and typed triples rendered as
+Turtle over a closed vocabulary with a dangling-reference check
+(\`turtle.ts\`). It MUST follow the model and tools typing rules (no \`any\`, no
+casts). \`tools/gen.ts\` and \`tools/ontology.ts\` MUST use it and only say
+what the Workshop generates.`),
   fr("FR-078", `\`workshop apply\` MUST install \`shop\` as a second launcher
 (\`shop.cmd\` too on Windows) that behaves exactly like \`workshop\`, and
 \`uninstall\` MUST remove both. Documentation MUST name the command
@@ -616,6 +624,7 @@ in their own private repositories.`,
       ["FR-070 to FR-072", `Shahid N. Shah, direct statement, 2026-11-27 (a fish-like \`cd\` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")`],
       ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],
       ["FR-076, FR-077", `Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")`],
+      ["FR-088", `Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as the document and ontology generator out of the repository tooling, "all in that order")`],
       ["FR-087", `Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as detect-and-advise out of the CLI, "all in that order")`],
       ["FR-086", `Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as the idempotent step engine out of the CLI, "all in that order")`],
       ["FR-081 to FR-085", `Shahid N. Shah, direct statements, 2026-11-28 (services publish \`/.service/traefik.ts.json\` and \`health.ts.json\`, \`.ts\` sources may compute from the environment; a single configurable \`proxier.ts\` anyone can include, Traefik as the HTTP provider; a \`service\` profile; plan approved with "add proxier and service profile")`],
