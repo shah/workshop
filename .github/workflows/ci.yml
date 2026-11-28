@@ -50,7 +50,7 @@ jobs:
         run: bun run unit
         shell: bash
       - name: Windows diagnostics (why the fresh plan fails)
-        if: startsWith(matrix.os, 'windows')
+        if: ${{ !cancelled() && startsWith(matrix.os, 'windows') }}
         continue-on-error: true
         shell: bash
         run: |
@@ -73,6 +73,7 @@ jobs:
           echo "--- real command, stdout and stderr to files"
           bun --no-env-file src/workshop.ts plan > "$RUNNER_TEMP/o.txt" 2> "$RUNNER_TEMP/e.txt"; echo "exit $?"; wc -c "$RUNNER_TEMP/o.txt" "$RUNNER_TEMP/e.txt"
       - name: Self-test (plan, apply and every command, twice)
+        if: ${{ !cancelled() }}
         run: bun run test
         shell: bash
 

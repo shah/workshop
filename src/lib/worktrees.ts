@@ -11,7 +11,7 @@
  * It shells out to `git`; nothing is written outside the repository and its
  * `.wt` folder, and nothing is removed unless the caller asks `remove`.
  */
-import { basename, dirname, join, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 
 export type Result<T, E> =
   | { readonly ok: true; readonly value: T }
@@ -34,6 +34,16 @@ export interface Worktree {
   readonly dirty: boolean;
   /** "gone" when the remote branch was deleted (merged PRs); "merged" when it is an ancestor of the default branch. */
   readonly stale?: "gone" | "merged";
+}
+
+const insensitive =
+  process.platform === "win32" || process.platform === "darwin";
+
+/** Git prints forward slashes on Windows and Windows is case-insensitive: compare resolved, folded paths. */
+function inside(path: string, folder: string): boolean {
+  const fold = (text: string): string =>
+    insensitive ? resolve(text).toLowerCase() : resolve(text);
+  return fold(path).startsWith(fold(folder) + sep);
 }
 
 /** Run git in `cwd`; the trimmed output, or undefined when git fails. */
@@ -197,7 +207,7 @@ export function pruneCandidates(
     (w) =>
       !w.main &&
       !w.dirty &&
-      w.path.startsWith(base + sep) &&
+      inside(w.path, base) &&
       (w.stale === "gone" || (options.merged && w.stale === "merged")),
   );
 }

@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   defaultRef,
   ensureWorktree,
@@ -19,8 +19,12 @@ import {
   removeWorktree,
 } from "./worktrees.ts";
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), "worktrees-")));
+const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), "worktrees-")));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+/** The same folder, whatever the slashes and case a platform prints. */
+const same = (a: string, b: string): boolean =>
+  resolve(a).toLowerCase() === resolve(b).toLowerCase();
 
 const sh = (cwd: string, ...args: string[]): string => {
   const out = git(
@@ -65,7 +69,7 @@ describe("worktrees", () => {
     const first = ensureWorktree(repo, "feat/login");
     expect(first.ok && first.value.created).toBe(true);
     if (!first.ok) return;
-    expect(first.value.path).toBe(join(`${repo}.wt`, "feat-login"));
+    expect(same(first.value.path, join(`${repo}.wt`, "feat-login"))).toBe(true);
     const again = ensureWorktree(repo, "feat/login");
     expect(again.ok && again.value).toEqual({
       path: first.value.path,
@@ -73,7 +77,7 @@ describe("worktrees", () => {
     });
     // From inside the worktree it resolves to the same repository.
     const home = locate(first.value.path);
-    expect(home.ok && home.value.root).toBe(repo);
+    expect(home.ok && same(home.value.root, repo)).toBe(true);
     const trees = listWorktrees(repo);
     expect(trees.map((t) => t.branch)).toEqual(["main", "feat/login"]);
     expect(trees[0]?.main).toBe(true);
