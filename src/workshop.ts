@@ -3451,7 +3451,8 @@ function renderPosix(shell: "bash" | "zsh", op: ShellOp): string[] {
     case "mise":
       return [
         // Activate mise unless this shell already did; prefer a mise on PATH.
-        `if [ -z "\${MISE_SHELL-}" ]; then __workshop_mise=$(command -v mise 2>/dev/null) || __workshop_mise=${quotePosix(op.binary)}; if [ -x "$__workshop_mise" ]; then eval "$("$__workshop_mise" activate ${shell})"; fi; unset __workshop_mise; fi`,
+        // With none on PATH, use workshop's own copy and put its folder on PATH, so `mise` works at the prompt.
+        `if [ -z "\${MISE_SHELL-}" ]; then __workshop_mise=$(command -v mise 2>/dev/null) || { __workshop_mise=${quotePosix(op.binary)}; case ":$PATH:" in *:${quotePosix(dirname(op.binary))}:*) ;; *) [ -x "$__workshop_mise" ] && PATH=${quotePosix(dirname(op.binary))}":$PATH";; esac; }; if [ -x "$__workshop_mise" ]; then eval "$("$__workshop_mise" activate ${shell})"; fi; unset __workshop_mise; fi`,
       ];
     case "zoxide":
       return [
@@ -3548,7 +3549,7 @@ function renderFish(op: ShellOp): string[] {
       ];
     case "mise":
       return [
-        `if not set -q MISE_SHELL; set -l __workshop_mise (command -s mise); or set __workshop_mise ${quoteFish(op.binary)}; if test -x "$__workshop_mise"; $__workshop_mise activate fish | source; end; end`,
+        `if not set -q MISE_SHELL; set -l __workshop_mise (command -s mise); or begin; set __workshop_mise ${quoteFish(op.binary)}; test -x "$__workshop_mise"; and fish_add_path --path ${quoteFish(dirname(op.binary))}; end; if test -x "$__workshop_mise"; $__workshop_mise activate fish | source; end; end`,
       ];
     case "zoxide":
       return [
@@ -3629,7 +3630,7 @@ function renderPwsh(op: ShellOp): string[] {
       return [];
     case "mise":
       return [
-        `if (-not $env:MISE_SHELL) { $__workshopMise = (Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source; if (-not $__workshopMise -and (Test-Path -LiteralPath ${quotePwsh(op.binary)})) { $__workshopMise = ${quotePwsh(op.binary)} }; if ($__workshopMise) { (& $__workshopMise activate pwsh) -join "\`n" | Invoke-Expression }; Remove-Variable __workshopMise -ErrorAction SilentlyContinue }`,
+        `if (-not $env:MISE_SHELL) { $__workshopMise = (Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source; if (-not $__workshopMise -and (Test-Path -LiteralPath ${quotePwsh(op.binary)})) { $__workshopMise = ${quotePwsh(op.binary)}; $env:PATH = ${quotePwsh(dirname(op.binary))} + [IO.Path]::PathSeparator + $env:PATH }; if ($__workshopMise) { (& $__workshopMise activate pwsh) -join "\`n" | Invoke-Expression }; Remove-Variable __workshopMise -ErrorAction SilentlyContinue }`,
       ];
     case "zoxide":
       return [
