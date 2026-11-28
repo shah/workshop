@@ -1,0 +1,12 @@
+{
+  "name": "workshop",
+  "private": true,
+  "type": "module",
+  "description": "Shahid Shah's shell and creature comforts for all work at the CLI. Documentation is generated from model/.",
+  "scripts": {
+    "gen": "bun --no-env-file tools/gen.ts",
+    "check": "bun --no-env-file tools/check.ts",
+    "test": "bun --no-env-file src/workshop.ts test",
+    "setup": "bun --no-env-file tools/setup.ts"
+  }
+}

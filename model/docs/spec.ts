@@ -1,0 +1,585 @@
+/** Feature specification of the Workshop, generated to specs/001-workshop/spec.md. */
+import { fr, h, ol, p, table, ul, type Doc } from "../doc.ts";
+
+export const spec: Doc = [
+  h(1, "Feature Specification: Workshop"),
+  p(`**Spec ID:** 001-workshop
+**Status:** Draft; carried over from the CLI workshop that began in shah/shah, restarted here at v0.1.0
+**Created:** 2026-11-27
+**Decision authority:** Shahid N. Shah
+**Input:** "A repository for my 'shell and creature comforts for all work
+that I do at the CLI'." Built as a minimal, distro-independent setup
+that keeps algebraically strongly typed TypeScript, Bun 1.4+, and minimal
+shell pollution through a \`shell\` emit step. Every bootstrap and \`workshop\`
+command must be safe to re-run.`),
+  h(2, "Why this document exists"),
+  p(`This repository packages how Shahid works at a command line so any
+machine he uses can be brought to the same state. This spec makes that
+checkable: what the Workshop must and must not do, and how to tell. It is
+generated from the typed model in \`model/docs/spec.ts\`; the
+machine-readable model, [\`ontology/workshop.ttl\`](../../ontology/workshop.ttl),
+is generated from the code, so the two cannot drift.`),
+  p("This is not an implementation plan."),
+  h(2, "Clarifications"),
+  h(3, "Session 2026-11-27"),
+  ul(
+    `Q: Which npm libraries? → A: Keep \`commander\`, \`chalk\` and
+\`@clack/prompts\`, pinned.`,
+    `Q: Which platforms? → A: Any Linux distribution, WSL and macOS, and
+Windows 11+ as far as possible, with a companion \`bootstrap.ps1\`.`,
+    `Q: Which shells? → A: Independent of any one shell; \`workshop shell\`
+emits for bash, zsh, fish and PowerShell (\`pwsh\`).`,
+    `Q: Prompt? → A: Oh My Posh with the bundled \`workshop.omp.json\` theme.`,
+    "Q: System packages? → A: Detect and advise only; never install.",
+    `Q: Private config? → A: Typed, under strict \`$XDG\` paths, never in the
+repository.`,
+    `Q: Secrets? → A: Command-scoped by default; a secret marked
+\`scope: "shell"\` is also exported into interactive shells.`,
+    `Q: Git checkout registry? → A: Keep it. The root is \`$WORKSPACES_HOME\`,
+defaulting to \`~/workspaces\`, or \`~/Work\` on Omarchy.`,
+    "Q: Claude Code and Codex user defaults? → A: Keep.",
+    `Q: Updates? → A: Add \`workshop update\`.`,
+    `Q: Ontology? → A: This repository gets its own ontology; the Workshop
+has nothing to do with any other repository's ontology.`,
+    `Q: Re-runs? → A: Everything is idempotent; bootstraps and every
+\`workshop\` command are safe to re-run.`,
+  ),
+  h(3, "Session 2026-11-27 (profile.d)"),
+  ul(
+    `Q: Where do per-environment setups live? → A: In this repository's
+\`src/profile.d/*.ts\` ("for Omarchy do this", "for Fedora do that"),
+and per machine in the private \`$XDG_CONFIG_HOME/workshop/profile.d/\`. Both
+are picked up automatically and merged in a type-safe way.`,
+    `Q: What does each profile file export? → A: A typed \`selector\` as its core
+export.`,
+    `Q: Command hooks? → A: Allowed, with environment variables passed through
+from parent to child.`,
+    `Q: How is a machine identified? → A: Environment selectors first
+(platform, distro, has a command); a hashed machine fingerprint only when
+one machine truly needs it; hostnames allowed.`,
+    `Q: Hostname selectors in a public repository? → A: Only in the private
+profile.d (proposed by Claude, not objected to).`,
+  ),
+  h(3, "Session 2026-11-27 (first acceptance run on Debian 13)"),
+  ul(
+    `Q: The prompt didn't change after install. → A: workshop installs a pinned,
+SHA-256 checked Oh My Posh into the user's account when none is on PATH.`,
+    `Q: shah/workshop should be in \`~/workspaces\`. → A: It is a built-in registry
+entry, and the bootstraps clone it there.`,
+    `Q: Doctor and updates? → A: Run \`workshop doctor\` the first time workshop runs
+in an interactive shell, and \`workshop update --check\` at least once an
+hour, with typed state.`,
+    "Q: Install advice? → A: Distribution-specific, not generic.",
+  ),
+  h(3, "Session 2026-11-27 (developer tools and SSH)"),
+  ul(
+    `Q: Which tool manager? → A: mise, on by default, configurable, with the
+README explaining it and how to turn it off (\`toolManager: { kind: "none" }\`).`,
+    `Q: Install the tools? → A: Yes: gh, ripgrep, fd, bat, fzf, jq, yq, delta and
+direnv. \`bwrap\` and \`socat\` stay distribution-package advice.`,
+    `Q: GitHub? → A: Suggest \`gh\`, and after first login explain how to sign in
+before GitHub quietly stops working.`,
+    `Q: SSH helpers? → A: \`workshop ssh\` shows keys, shows how to copy a key from
+Linux, macOS or Windows (only the client's OS when it can be told), and
+covers common cases. A password login gets a colored hint using the same
+text as \`workshop ssh copy\`.`,
+  ),
+  h(3, "Session 2026-11-27 (Nerd Fonts)"),
+  ul(
+    `Q: Prompt icons show as boxes in Windows Terminal; can \`doctor\` tell? →
+A: A terminal can't report its fonts, so \`doctor\` shows the owner's answer
+first, then what an SSH client sends, then local evidence (Windows registry
+and Windows Terminal settings, \`fc-list\`, font folders), else \`unknown\`.`,
+    `Q: How does the owner answer? → A: \`workshop ux fonts installed\` (and
+\`missing\`, \`reset\`), kept in the typed \`state.json\`.`,
+  ),
+  h(3, "Session 2026-11-27 (eza and directory profiles)"),
+  ul(
+    `Q: \`exa\`? → A: \`eza\`, its maintained fork, is a default tool; \`exa\` is an
+alias for it. \`tree\`, \`ls\`, \`ll\` and \`la\` use it with colors and icons.
+Icons follow \`workshop ux fonts\` (dropped when fonts are \`missing\`).`,
+    `Q: Per-directory aliases and overrides? → A: \`.workshop.profile.ts\` files,
+applied while the shell is in that directory, only after \`workshop profile
+allow\` (the owner suggested \`safe\`, kept as an alias).`,
+  ),
+  h(2, "Primary scenario"),
+  p(`Shahid sits down at a new or rebuilt machine (any Linux, WSL, a Mac, or a
+Windows 11 PC). He runs one bootstrap line. It gets Bun, pins one commit
+of this repository, and brings his user account to the Workshop's desired
+state: the CLI, his prompt, aliases and helpers in every shell he has, his
+agent defaults, and his workspaces root. He restores his private config
+from his own backup, runs \`workshop git clone --all\` to get his checkouts
+back, and runs the bootstrap again later without fear, because a second
+run changes nothing.`),
+  h(3, "Acceptance scenarios"),
+  ol(
+    `**Given** a fresh user account, **when** the bootstrap runs, **then**
+\`workshop\` is installed and \`workshop plan\` reports no changes.`,
+    `**Given** an installed Workshop, **when** the bootstrap or
+\`workshop apply\` runs again, **then** it reports "No changes needed." and
+no file changes.`,
+    `**Given** a startup file with the user's own content, **when** \`apply\`
+runs any number of times, **then** that content is unchanged and the
+file holds exactly one workshop block.`,
+    `**Given** the workshop block is deleted from a startup file, **when** a
+new shell starts, **then** nothing from the Workshop loads in it.`,
+    `**Given** a command-scoped secret for \`codex\`, **when** \`codex\` runs
+through \`workshop exec\` or the generated wrapper, **then** it sees the
+secret, and no other process does.`,
+    `**Given** a registered repository, **when** \`workshop git clone --all\`
+and \`workshop git update --all\` run twice, **then** the second runs
+report it present and up to date.`,
+    `**Given** \`workshop update\` and the installed commit is current,
+**when** it runs, **then** it reports up to date and changes nothing.`,
+    `**Given** this repository, **when** \`bun run check\` runs, **then** it
+passes only if every generated file is current and the ontology parses.`,
+    `**Given** a fresh Debian 13 account with no \`oh-my-posh\`, **when** the
+bootstrap runs and a new shell opens, **then** the workshop prompt shows,
+shah/workshop is at \`~/workspaces/github.com/shah/workshop\`, and that first
+shell prints \`workshop doctor\` once.`,
+    `**Given** profiles in both profile.d directories, **when**
+\`workshop plan --explain\` runs, **then** it lists which profiles match
+this machine and which layer set each overridden value.`,
+  ),
+  h(3, "Edge cases"),
+  ul(
+    `A startup file is a symlink (a dotfiles manager): the block is written
+to the link's target and the link stays.`,
+    `The user already has an alias or function with a Workshop name: theirs
+wins.`,
+    `A checkout has local changes or has diverged: \`git update\` skips it and
+says so.`,
+    `The private config has the wrong mode or owner: every command that reads
+it refuses until it is fixed.`,
+    `bash, zsh, fish and PowerShell 7 are exercised by the self-test, and
+\`bootstrap.ps1\` runs twice under PowerShell 7 on Linux. Native Windows
+behavior has not yet been exercised. [NEEDS CLARIFICATION: first run on
+a Windows 11 PC.]`,
+  ),
+  h(2, "Requirements"),
+  h(3, "Scope and safety"),
+  fr("FR-001", `The Workshop MUST hold only generic defaults. It MUST NOT
+contain secrets, tokens, personal email addresses, hostnames, IP
+addresses or details of any specific network or machine.`),
+  fr("FR-002", `Personal settings (aliases, paths, repositories, secrets)
+MUST live only in the private config, which MUST be a regular file the
+user owns with mode 0600, and which the Workshop MUST NOT overwrite once
+created.`),
+  fr("FR-003", `The Workshop MUST NOT install system packages or require
+\`sudo\` or administrator rights. \`workshop doctor\` MUST report missing tools
+with the install command for the detected package manager.`),
+  h(3, "Idempotence"),
+  fr("FR-004", `\`workshop plan\` MUST be read-only.`),
+  fr("FR-005", `A second \`workshop apply\`, bootstrap, \`git\` or
+\`config set-secret\` with the same input MUST change nothing and say so.`),
+  fr("FR-006", `Files the user owns (startup files, agent settings) MUST be
+changed only inside one marked block or by adding keys that are unset.`),
+  h(3, "Platforms and paths"),
+  fr("FR-007", `The Workshop MUST run on Linux (any distribution), WSL,
+macOS and Windows 11+, with Bun 1.4 or newer.`),
+  fr("FR-008", `The bootstraps MUST install Bun only from a pinned release
+whose SHA-256 they verify, into the user's account.`),
+  fr("FR-009", `Paths MUST follow the XDG Base Directory spec on every OS,
+including macOS and Windows, ignoring relative \`XDG_*\` values.`),
+  h(3, "Shell emit"),
+  fr("FR-010", `A startup file MUST receive at most one marked block, which
+evaluates \`workshop shell <shell>\`; everything else MUST come from that
+output at shell start.`),
+  fr("FR-011", `\`workshop shell\` MUST support bash, zsh, fish and pwsh, MUST
+NOT override an existing alias or function of the same name, and MUST
+NOT output command-scoped secret values.`),
+  fr("FR-012", `The prompt MUST be Oh My Posh with the bundled theme by
+default, loaded only when \`oh-my-posh\` is installed.`),
+  h(3, "Secrets, checkouts, agents, updates"),
+  fr("FR-013", `A secret MUST be command-scoped unless the config marks it
+\`scope: "shell"\`. Secret values MUST NOT appear in command lines,
+diagnostics or \`config check\` output.`),
+  fr("FR-014", `Registered checkouts MUST default to
+\`$WORKSPACES_HOME/<host>/<owner>/<repo>\`; \`$WORKSPACES_HOME\` MUST default
+to \`~/workspaces\`, or \`~/Work\` on Omarchy.`),
+  fr("FR-015", `Claude Code and Codex user-level defaults MAY be filled when
+those tools are present, and MUST NOT override any value the user set.`),
+  fr("FR-016", `The install source MUST be a git checkout of this repository
+(default \`$WORKSPACES_HOME/github.com/shah/workshop\`), and \`git\` MUST be
+required with no fallback: the bootstraps stop with the install command
+when it is missing. \`workshop update\` MUST fetch that checkout, preview the
+candidate's plan from a temporary worktree, fast-forward only, and apply
+from the checkout. It MUST refuse, changing nothing, when the checkout is
+dirty, detached or diverged. The installed CLI is a copy written by
+\`apply\`, with a receipt naming the checkout and its commit. There is no
+migration or compatibility code for earlier install methods.`),
+  fr("FR-042", `\`workshop uninstall\` MUST list what it would remove and change
+nothing without \`--yes\`; with \`--yes\` it MUST remove only what workshop
+created or marked (startup and guidance blocks, launcher, installed copy,
+state, cache, mise tool list), keep the owner's other lines, keep the
+private config unless \`--purge\`, never delete the git checkout, and be a
+no-op when run again.`),
+  fr("FR-043", `When an AI agent is driving the shell (a variable in
+\`agentVariables\`, or \`WORKSHOP_AGENT=1\`; \`WORKSHOP_AGENT=0\` turns it off),
+\`workshop shell\` MUST leave out the eza aliases and the prompt theme, MUST
+default \`GIT_PAGER\`, \`PAGER\` and \`GIT_TERMINAL_PROMPT\` to plain values, and
+the greeting MUST stay silent.`),
+  fr("FR-044", `\`workshop profile allow\` MUST refuse when an agent is detected,
+even with \`--yes\` or \`WORKSHOP_AGENT=0\`. This is a guardrail against
+accidents, not a sandbox.`),
+  fr("FR-045", `\`workshop context [--json]\` MUST report in one call the workshop
+version and commit, whether an agent is detected, platform, distribution,
+shell, working directory, workspaces root, git state, tool versions,
+problems, directory profiles and their trust, matching profiles and the
+sandbox prerequisites.`),
+  fr("FR-046", `Every command MUST be classified in \`commandEffects\` as
+\`query\`, \`change\`, \`advice\`, \`emit\` or \`run\`; every \`query\` MUST take
+\`--json\`; \`workshop commands [--json]\` MUST list them. Exit codes: 0 success,
+1 failure, 2 usage error.`),
+  fr("FR-047", `\`workshop vscode\` (a profile-contributed group, FR-050) MUST preview by default, fill only unset keys
+of VS Code's user settings, never rewrite a file with comments, and only
+advise about extensions.`),
+  fr("FR-048", `\`workshop wt new|ls|prune\` MUST keep worktrees at
+\`<repo>.wt/<branch>\`, be idempotent, and prune only clean worktrees under
+that directory whose remote branch is gone (or merged, with \`--merged\`),
+previewing unless \`--yes\`.`),
+  fr("FR-049", `CI MUST run the format check, the self-test and the ontology
+check on Linux, macOS and Windows.`),
+  fr("FR-050", `A repository or private profile MAY export \`commands\`: a
+command group (a root command name that is not a core command, a summary,
+the effect of every leaf command, and \`activatesWhen\` and optional \`advice\`
+in plain words) with a \`load\` function that imports its code from
+\`src/ext/\`. The group MUST exist for \`workshop <group>\` only through its
+profile; a directory profile (\`.workshop.profile.ts\`) MUST NOT export it. Two
+profiles providing one group, or a group named like a core command, MUST
+be refused.`),
+  fr("FR-051", `The \`service\` selector (\`{ kind: "service", name, state? }\`)
+MUST match when the service is installed (a command on PATH, or a unit the
+service manager knows) or, with \`state: "running"\`, running. It probes the
+machine, so a profile using it MUST NOT also set \`config\` or \`hooks\`, and a
+commands-only profile MUST NOT be probed at shell start.`),
+  fr("FR-052", `Core commands MUST NOT import a profile's command module. A
+group's code MUST load only when that group, \`help\` or \`commands\` runs. An
+inactive group MUST still be listed, exit 2 when run, and say when it turns
+on and what to do. \`commands --json\` MUST show each command's \`source\`,
+\`active\` and \`activatesWhen\`, and a group's leaf commands and every query's
+\`--json\` MUST match what it declared.`),
+  fr("FR-053", `\`workshop apply\` MUST install \`src/ext/*.ts\` beside the
+installed profile.d and remove retired ones.`),
+  fr("FR-054", `Where \`rclone\` is on PATH (profile \`efss\`), \`workshop efss
+connect <provider> [name]\` MUST sign in through rclone for OneDrive
+(personal, work or school), SharePoint, Google Drive, Box, Dropbox, SMB,
+SFTP or WebDAV, and MUST NOT use FUSE. workshop MUST never see, accept or
+store a password, token or other secret: \`--set\` refuses secret-looking
+keys, and rclone keeps its own state in \`$XDG_CONFIG_HOME/workshop/rclone.conf\`,
+which holds only workshop's remotes. \`connect\` MUST refuse when an agent is
+detected.`),
+  fr("FR-055", `\`connect\` MUST take \`--read\` (the default) or \`--read-write\`.
+Where the provider can limit its token (OneDrive, SharePoint, Google
+Drive) a read connection MUST ask for the read-only scope; otherwise workshop
+MUST say it enforces read-only itself. A read connection MUST refuse \`push\`.`),
+  fr("FR-056", `A connection mirrors into an ordinary local folder (default
+\`~/efss/<name>\`, never one that contains the home folder). \`pull\` MUST copy
+with \`--update\` and delete nothing; \`pull --mirror\` MUST preview unless
+\`--yes\`. \`push\` MUST preview unless \`--yes\`; \`push --delete\` MUST require
+\`--max-delete <n>\`. An agent MAY preview a push but MUST NOT send one.`),
+  fr("FR-058", `Where Samba (\`smbd\`) or an NFS server (\`nfs-server\`,
+\`exportfs\`) is installed (profile \`share\`), \`workshop share status|audit|print\`
+MUST only read and print: it MUST NOT edit smb.conf, /etc/exports or a
+service, and MUST NOT print or accept a password.`),
+  fr("FR-059", `\`share audit\` MUST flag SMB1 or NTLMv1, guest access, \`map to
+guest\`, writable shares without \`valid users\`, wide links, shares and
+exports open to everyone, \`no_root_squash\`, and a Samba that listens on
+every interface; MUST read another machine's files with \`--smb-conf\` and
+\`--exports\`; and MUST exit 1 on a high-severity finding.`),
+  fr("FR-060", `\`share print smb|nfs\` MUST require \`--path\` and a private
+\`--subnet\` (10/8, 172.16/12, 192.168/16 or fd00::/8), refuse anything wider,
+default to read-only, and print the reload commands for the owner to run.`),
+  fr("FR-061", `\`workshop signin [--json]\` MUST report, for GitHub, Codex,
+Claude and ssh-agent, whether the tool is installed, whether you are signed
+in (or \`null\` when it can't tell), and the command to sign in; it MUST
+never print or accept a token, password or code.`),
+  fr("FR-062", `\`workshop agent status [--json]\` MUST list the installed agent CLIs;
+\`workshop agent start <claude|codex> <branch>\` MUST create or find the
+branch's worktree and start the agent in it, and MUST refuse when an agent
+is already driving the shell.`),
+  fr("FR-063", `\`workshop config edit\` in VS Code MUST open the private config
+through a generated workspace (mode 600, in the cache folder) with
+auto-save, hot exit and local history off.`),
+  fr("FR-064", `Where \`ollama\` is present (profile \`ollama\`), \`workshop ollama
+status [--json]\` MUST report whether the server answers and its models, and
+\`ollama pull <model>\` MUST validate the name and refuse an agent.`),
+  fr("FR-065", `Where \`age\` is present (profile \`age\`), \`workshop vault
+status|backup|verify|restore\` MUST encrypt only \`workshop.conf.ts\`, with an age
+passphrase asked on the owner's terminal that workshop never sees or stores;
+\`backup\` MUST do nothing when the config is unchanged; \`restore\` MUST
+preview unless \`--yes\`, keep the replaced file as \`.before-restore\`, and
+write mode 600; all four MUST refuse an agent where a passphrase is needed.`),
+  fr("FR-066", `A profile MAY export \`recommends\` (\`{ tool, why }\` entries).
+Only \`workshop doctor\` MUST show them, as a warning when the tool is missing;
+workshop MUST NOT install anything because of them.`),
+  fr("FR-067", `The \`exists\` selector (\`{ kind: "exists", path }\`) MUST match
+when the file or folder exists, with \`~\` meaning the home folder. A block
+hook MAY set \`within: "object"\` to put its block just inside a JSON or JSONC
+object's opening brace, creating \`{}\` when the file is new.`),
+  fr("FR-068", `The \`omarchy-workstation\` profile MUST apply only on Omarchy with
+\`~/.config/hypr/hyprland.lua\`, MUST add its Hyprland binding, Omarchy menu
+entries and web apps only through managed blocks, files of its own and
+idempotent \`omarchy webapp install\` hooks, and MUST NOT hold work accounts,
+tenants or private URLs. The default browser stays a private choice.`),
+  fr("FR-069", `\`zoxide\` MUST be a default tool. Where it is installed, the
+shell init MUST load \`zoxide init <shell>\` (bash, zsh, fish, pwsh) giving \`z\`
+and \`zi\`, plus a \`cdz\` alias for \`z\` that never replaces one you set, and
+MUST NOT replace \`cd\`. An agent's shell MUST NOT get it. \`workshop apply\` MUST
+teach zoxide the existing registered checkouts once, so a second apply
+changes nothing.`),
+  fr("FR-070", `\`atuin\` MUST be a default tool. Where it is installed, the shell
+init MUST load \`atuin init <shell> --disable-up-arrow\` (bash, zsh, fish and,
+when the installed Atuin supports it, pwsh) so Ctrl-R is Atuin's and the up
+arrow keeps its stock behavior, once per shell. \`workshop apply\` MUST fill
+only the unset Atuin keys \`auto_sync = false\`, \`update_check = false\`,
+\`style = "compact"\` and \`secrets_filter = true\`, never change a key you set,
+and MUST NOT run \`atuin login\` or \`atuin register\`.`),
+  fr("FR-071", `Where \`fzf\` is installed, the bash, zsh and fish shell init MUST
+load \`fzf --bash|--zsh|--fish\` before Atuin (so Ctrl-R stays Atuin's), and
+MUST set \`FZF_DEFAULT_COMMAND\`, \`FZF_CTRL_T_COMMAND\` and \`FZF_ALT_C_COMMAND\`
+to \`fd\`, and the Alt-C and Ctrl-T previews to \`eza\` and \`bat\`, only where
+unset and only when those tools exist.`),
+  fr("FR-072", `The zsh shell init MUST source zsh-fzf-tab, zsh-autosuggestions
+and zsh-syntax-highlighting, in that order, only when installed in a usual
+place. The bash init MUST source ble.sh only when \`WORKSHOP_BLE=1\`. The pwsh
+init MUST set PSReadLine list-view predictions from history, guarded by
+PSReadLine 2.2 or later. \`workshop doctor\` MUST report missing zsh plugins.
+No agent's shell gets any of FR-070 to FR-072.`),
+  fr("FR-073", `Every shipped \`src/profile.d/*.ts\` MUST export \`about\`
+(\`title\`, \`summary\`, \`use\`) and have a guide in \`model/guides/<name>.ts\` whose type requires the
+sections What it is, When it applies, How it works, Install, Use it, Turn it
+off and Troubleshooting, rendered to \`docs/profiles/<name>.md\`. A shipped
+profile without \`about\` MUST fail to load, and the type checker MUST fail
+on a missing guide or section. A profile
+MAY export \`install\`: package names per supported package manager (and a
+note), which is shown and never run.`),
+  fr("FR-074", `\`workshop profile catalog\` (a query) MUST list every repo and
+private profile.d profile with its title, summary and whether it applies to
+this machine, and for one that does not, the condition in plain words.
+\`catalog <name>\` MUST add what it contributes, how to use it, the package
+command for this machine's package manager when the profile has \`install\`
+and is not active, and a link to its guide on GitHub at the installed
+revision. \`--docs\` MUST print the guide from this machine, \`--active\`
+filters, \`--json\` is complete. An unknown name MUST exit 1.`),
+  fr("FR-075", `fzf's \`FZF_DEFAULT_COMMAND\`, \`FZF_CTRL_T_COMMAND\` and
+\`FZF_ALT_C_COMMAND\` MUST use \`fd\`, or \`fdfind\` where only Debian's name
+exists, and the previews \`bat\` or \`batcat\`, only when the name resolves to a
+real program (fzf runs them without shell aliases).`),
+  fr("FR-076", `An \`osquery\` profile MUST exist and MUST NOT be a default tool
+or be installed by \`workshop apply\`. It MUST apply where \`osqueryi\` is on PATH
+or the \`osqueryd\` service is running, and appear in \`workshop profile catalog\`
+everywhere else, with install steps per platform. Its commands are \`status\`,
+\`queries\`, \`ask\`, \`audit\` and \`config\`; \`ask\` and \`audit\` MUST take \`--json\`.`),
+  fr("FR-077", `\`workshop osquery ask\` MUST run exactly one SELECT (or WITH ...
+SELECT) and refuse a second statement, dot-commands, statements that write
+or attach, extension loading, and the \`curl\` and \`curl_certificate\` tables.
+workshop MUST NOT load an osquery extension. \`audit\` MUST report checks it
+skipped, MUST exit 1 on a high finding, and \`config\` MUST only print.`),
+  fr("FR-078", `\`workshop apply\` MUST install \`shop\` as a second launcher
+(\`shop.cmd\` too on Windows) that behaves exactly like \`workshop\`, and
+\`uninstall\` MUST remove both. Documentation MUST name the command
+\`workshop\`; \`shop\` is mentioned only as the short alias.`),
+  fr("FR-079", `Every Markdown document (README.md, AGENTS.md, this
+specification, the profile guides) and \`ontology/workshop.ttl\` MUST be
+generated from the typed model by \`bun run gen\`, each starting with a
+statement that it is generated. \`bun run check\` MUST fail when a generated
+file is out of date or no longer produced, and a local git hook MUST
+regenerate them on commit.`),
+  fr("FR-080", `The model and the tools MUST be strict TypeScript: no \`any\`,
+no \`as\` casts, closed tagged unions with exhaustive handling, branded
+or literal-union identifiers, and external data read only through typed
+decoders. The whole program MUST pass \`tsc\` with \`strict\`,
+\`noUncheckedIndexedAccess\`, \`exactOptionalPropertyTypes\` and the
+unused-code checks. The number of \`as\` casts in \`src/\` MUST NOT grow.`),
+  fr("FR-057", `\`list\`, \`status\` and \`folder\` MUST take \`--json\`; \`schedule
+<name> <30m|6h|1d|off>\` MUST write and enable a systemd user timer that runs
+\`workshop efss pull\`, idempotently; \`remove\` MUST forget the sign-in and
+leave local files, and advise revoking access at the provider.`),
+  h(3, "Profiles (profile.d)"),
+  fr("FR-018", `workshop MUST load every \`*.ts\` file in \`src/profile.d/\`
+and \`$XDG_CONFIG_HOME/workshop/profile.d/\`, in name order. Each MUST export
+a typed \`selector\` and MAY export \`config\` and \`hooks\`; any other export
+MUST be refused. A private profile MUST be a regular file the user owns
+that is not group- or world-writable.`),
+  fr("FR-019", `Layers MUST merge in this order, later winning: built-in
+defaults, matching repository profiles, \`workshop.conf.ts\`, matching
+private profiles. Secrets MUST come only from \`workshop.conf.ts\`.`),
+  fr("FR-020", `\`hostname\` and \`machine\` selectors, and secrets in hook
+environments, MUST be refused in repository profiles.`),
+  fr("FR-021", `A \`command\` hook MUST declare \`unless\`; it MUST run only while
+\`unless\` fails, and apply MUST fail if \`unless\` still fails after it runs.
+Its child gets a minimal environment plus the variables it lists.`),
+  fr("FR-022", `\`workshop whoami\` MUST print the facts selectors match;
+\`plan --explain\` MUST show matches and overrides; \`plan --as\` MUST plan
+for given facts without reading this machine.`),
+  h(3, "First run on a machine"),
+  fr("FR-023", `When the prompt is Oh My Posh and no \`oh-my-posh\` is on PATH,
+\`apply\` MUST install the pinned release, verified by SHA-256, into
+\`$XDG_DATA_HOME/workshop/bin/\` without \`sudo\`, unless the config sets
+\`install: false\`.`),
+  fr("FR-024", `This repository MUST be a built-in registry entry, and the
+bootstraps MUST clone it to \`$WORKSPACES_HOME/github.com/shah/workshop\` when
+\`git\` is present.`),
+  fr("FR-025", `The first interactive shell after each install or upgrade MUST
+run \`workshop doctor\`, and interactive shells MUST start a background
+\`workshop update --check\` when the last check is over an hour old. Both MUST
+write only to stderr, MUST NOT fail a shell, and MUST record their state in
+the typed \`$XDG_STATE_HOME/workshop/state.json\`.`),
+  fr("FR-026", `Install advice (doctor, the end of \`apply\`, the bootstraps)
+MUST name the distribution and give its exact command, using \`su -c\` when
+there is no \`sudo\`.`),
+  h(3, "Developer tools, GitHub and SSH"),
+  fr("FR-027", `Unless the config sets \`toolManager: { kind: "none" }\`,
+\`apply\` MUST make mise available (the pinned, SHA-256 checked release in
+\`$XDG_DATA_HOME/workshop/bin/\` when none is on PATH, no \`sudo\`), write the
+tool list to \`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\`, run \`mise install\`
+last, and fail if a listed tool is still missing. A user's own mise
+\`config.toml\` wins. \`tools: { name: false }\` leaves a tool out.`),
+  fr("FR-028", `The default tools MUST be gh, ripgrep, fd, bat, fzf, jq, yq,
+delta and direnv; \`workshop shell\` MUST activate mise and hook direnv for
+each supported shell.`),
+  fr("FR-029", `\`workshop doctor\` MUST report whether GitHub is signed in and, if
+not, give the exact next step (\`gh auth login --web --git-protocol https\`
+then \`gh auth setup-git\`); interactive shells MUST remind at most once a
+day until signed in.`),
+  fr("FR-030", `\`workshop ssh\` MUST provide status (default), keys, new, copy,
+authorize (file, stdin or \`--github <user>\`), authorized, test, harden and
+host add|list|remove. Every change MUST be idempotent, and \`harden\` MUST
+only print advice.`),
+  fr("FR-031", `\`ssh copy\` MUST show only the client's OS when known (from
+\`LC_WORKSHOP_OS\`, \`WORKSHOP_CLIENT_OS\` or iTerm2's \`LC_TERMINAL\`), otherwise
+Linux, macOS and Windows, using the address from \`SSH_CONNECTION\`.`),
+  fr("FR-032", `A login that used a password (from \`SSH_USER_AUTH\`, else the
+sshd log for that client address and port, else no authorized keys) MUST
+show a short colored hint once per connection that names \`workshop ssh copy\`
+(the full per-OS steps stay behind that command, and each shows how to check
+for an existing key and creates one only when it is missing); \`WORKSHOP_SSH_HINT=0\` MUST silence it.`),
+  h(3, "Fonts"),
+  fr("FR-033", `\`workshop doctor\` MUST show a Nerd Font row that is \`unknown\`
+until evidence or the owner's answer exists, and MUST NOT guess \`installed\`.`),
+  fr("FR-034", `\`workshop ux fonts [status|installed|missing|reset|install]\` MUST
+keep the owner's answer in \`state.json\` idempotently; \`install\` MUST only
+show the command unless \`--run\` is given.`),
+  fr("FR-035", `Over SSH the owner's client MUST be able to send its answer in
+\`LC_WORKSHOP_FONTS\`, which wins over anything the server can see.`),
+  h(3, "Reloading the current shell"),
+  fr("FR-036", `After a successful \`workshop update\` or \`workshop apply\`, bash,
+zsh and fish MUST re-source workshop's init in the running shell through the
+\`workshop\` shell function (never for \`--check\`, \`--json\`, \`--help\`); where
+that can't be done (PowerShell, or a shell that hasn't loaded the function
+yet) the CLI MUST print the exact command for the user's shell and say that
+logging out and in also works.`),
+  h(3, "eza and directory profiles"),
+  fr("FR-037", `\`eza\` MUST be a default tool. When it is on PATH, \`ls\`, \`ll\`,
+\`la\`, \`tree\` and \`exa\` MUST use it with colors, git status and
+directory grouping, with icons unless the owner said fonts are missing; an
+alias the owner set in \`aliases\` MUST NOT be replaced.`),
+  fr("FR-038", `The config MUST accept plain \`env\` variables (never secrets).`),
+  fr("FR-039", `In bash, zsh and fish, a prompt hook MUST find
+\`.workshop.profile.ts\` files in the current directory and its parents, and only
+when that list changes ask \`workshop profile load\` for the trusted ones. The
+profile MUST apply aliases, env, PATH (relative entries resolved against
+the file's directory) and its enter and leave code, the nearest file
+winning, and leaving the directory MUST restore what it replaced.`),
+  fr("FR-040", `A profile file MUST NOT run until the owner trusts it:
+\`workshop profile allow\` shows the file under a 🚨 warning that it will run
+with no limits, then records a SHA-256 of its content in \`state.json\`; any
+edit makes it untrusted again. A trusted file MUST run unrestricted: any
+TypeScript, any import, any selector, plus \`onEnter\` and \`onLeave\` shell
+code, with the warning repeated in the help and the messages. Only settings
+that \`workshop apply\` owns for the whole machine are refused, with that
+reason, and the file's own output MUST NOT reach the shell code. An
+untrusted file MUST cost the shell only a one-line notice.`),
+  fr("FR-041", `\`workshop profile list|show|allow|deny|init|check|why|prune\` MUST
+be idempotent, and \`profile init\` MUST never overwrite. \`profile list\` (alias
+\`ls\`) MUST discover profile files above, in and below the current directory
+(and with \`--all\` in the workspaces root and registered checkouts),
+skipping vendored folders and never following links, and MUST show each
+file as trusted, not trusted, changed or ignored, plus trust entries whose
+file is gone.`),
+  h(3, "Model of record"),
+  fr("FR-017", `\`ontology/workshop.ttl\` MUST state the Workshop's version,
+commands and their effects, platforms, shells, secret scopes, step kinds,
+selector and hook kinds, repository profiles, package managers, pinned
+dependencies and binaries, XDG paths, update-check interval and pinned Bun
+version. It MUST be generated from the code (\`tools/ontology.ts\`), and
+\`bun run check\` MUST fail when the file on disk is stale.`),
+  h(2, "Key entities"),
+  ul(
+    `**Workshop** — \`src/\`: the CLI (\`workshop.ts\`), its self-test, the theme,
+and \`install/\`, the two bootstraps. Modeled as \`ws:workshop\`.`,
+    `**Profiles** — \`src/profile.d/*.ts\` (environment setups, public) and
+\`$XDG_CONFIG_HOME/workshop/profile.d/*.ts\` (this machine, private). Modeled
+as \`ws:Profile\`.`,
+    `**State** — \`$XDG_STATE_HOME/workshop/state.json\`: which version already
+ran doctor, and the last update check.`,
+    `**Private config** — \`$XDG_CONFIG_HOME/workshop/workshop.conf.ts\`, typed by
+the generated \`workshop.auto.d.ts\`. Never in any repository.`,
+    `**Model** — [\`model/\`](../../model/): the typed documents, guides and
+vocabulary text everything else is generated from.`,
+  ),
+  h(2, "Success criteria"),
+  ul(
+    `**SC-001**: \`bun --no-env-file src/workshop.ts test\` passes, running
+every command twice in a temporary HOME.`,
+    `**SC-002**: \`bun run check\` passes: strict type check, generated files
+current, ontology parses, bootstraps agree.`,
+    `**SC-003**: A bootstrap from GitHub, run twice in a fresh account,
+reports "No changes needed." the second time.`,
+  ),
+  h(2, "Out of scope"),
+  ul(
+    `Desktop integrations (menus, status bars, web-app launchers, cloud drive
+mounts): the Workshop is CLI-only.`,
+    `Anything about a particular network or fleet of machines: those belong
+in their own private repositories.`,
+  ),
+  h(2, "Open questions"),
+  ul(
+    "[NEEDS CLARIFICATION: first run on a Windows 11 PC.]",
+  ),
+  h(2, "Review & acceptance checklist"),
+  ul(
+    "[x] Every requirement is testable (MUST / MUST NOT / MAY), not aspirational",
+    "[x] No implementation detail beyond the behavior Shahid specified",
+    "[x] Every requirement traces to Shahid's direct statements of 2026-11-27",
+    `[x] Ambiguities are marked \`[NEEDS CLARIFICATION]\`, not silently resolved`,
+    "[x] Public-safe: no confidential or unverifiable information",
+  ),
+  h(2, "Traceability"),
+  table(
+    ["Requirement", "Source"],
+    [
+      ["FR-001, FR-002", "Shahid N. Shah, direct statement, 2026-11-27 (repository is public; config never in the repo)"],
+      ["FR-003", `Shahid N. Shah, direct statement, 2026-11-27 ("detect and advise only")`],
+      ["FR-004 to FR-006", `Shahid N. Shah, direct statement, 2026-11-27 ("make sure everything you do is idempotent")`],
+      ["FR-007, FR-008", "Shahid N. Shah, direct statements, 2026-11-27 (platforms; Bun 1.4+)"],
+      ["FR-009", `Shahid N. Shah, direct statement, 2026-11-27 ("be strict \`$XDG\`")`],
+      ["FR-010 to FR-012", `Shahid N. Shah, direct statements, 2026-11-27 (\`shell\` emit; bash, zsh, fish, pwsh; Oh My Posh)`],
+      ["FR-013", "Shahid N. Shah, direct statement, 2026-11-27 (secrets clarification)"],
+      ["FR-014", `Shahid N. Shah, direct statement, 2026-11-27 (\`$WORKSPACES_HOME\`)`],
+      ["FR-015, FR-016", `Shahid N. Shah, direct statements, 2026-11-27 (keep agent defaults; add \`workshop update\`)`],
+      ["FR-017", "Shahid N. Shah, direct statement, 2026-11-27 (add an ontology to this repository)"],
+      ["FR-018, FR-019, FR-021", "Shahid N. Shah, direct statement, 2026-11-27 (profile.d, type-safe merge, command hooks with env passthrough)"],
+      ["FR-020, FR-022", "Shahid N. Shah, direct statement, 2026-11-27 (environment selectors first, fingerprint when needed, hostnames allowed); private-only rule proposed by Claude"],
+      ["FR-023", `Shahid N. Shah, decision, 2026-11-27 ("Yes, pinned and checksummed")`],
+      ["FR-069", `Shahid N. Shah, direct statement, 2026-11-27 (use zoxide; do not override \`cd\`; add \`cdz\`)`],
+      ["FR-070 to FR-072", `Shahid N. Shah, direct statement, 2026-11-27 (a fish-like \`cd\` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")`],
+      ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],
+      ["FR-076, FR-077", `Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")`],
+      ["FR-078 to FR-080", `Shahid N. Shah, direct statements, 2026-11-28 (a fresh shah/workshop repository, the command renamed \`workshop\` with alias \`shop\`, all documents and the ontology generated from algebraically strongly typed TypeScript; plan approved with "proceed")`],
+      ["FR-066 to FR-068", `Shahid N. Shah, direct statement, 2026-11-27 (anything Omarchy-specific from the earlier desktop-specific workshop goes to an \`omarchy-workstation\` profile in this repository)`],
+      ["FR-061 to FR-065", "Shahid N. Shah, direct statements, 2026-11-27 (headless features move into the core or into service-detecting profiles; ideas studied from shah/workshop: sign-in hints, agent sessions, the age vault, the private config workspace)"],
+      ["FR-058 to FR-060", `Shahid N. Shah, direct statement, 2026-11-27 (\`smbd\` and \`nfs\` handled through print and audit, contributed by a service-detecting profile)`],
+      ["FR-054 to FR-057", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop efss\` for OneDrive, SharePoint, Box, GDrive, Dropbox; no FUSE; read or read-write chosen at \`connect\`)`],
+      ["FR-050 to FR-053", `Shahid N. Shah, direct statements, 2026-11-27 (a \`service\` selector so a profile contributes commands when its tool is present, "so the core stays lean")`],
+      ["FR-042 to FR-049", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop uninstall\`; agent-first improvements: agent mode, \`context\`, \`vscode\`, \`wt\`, \`commands\`, CI)`],
+      ["FR-037 to FR-041", `Shahid N. Shah, direct statement, 2026-11-27 (\`exa\` by default with \`tree\`; \`.workshop.profile.ts\` per-directory profiles; \`workshop profile safe\`)`],
+      ["FR-036", `Shahid N. Shah, direct statement, 2026-11-27 (\`workshop update\` should re-source the profile, or explain how)`],
+      ["FR-033 to FR-035", `Shahid N. Shah, direct statement, 2026-11-27 (Nerd Fonts in Windows Terminal; \`workshop ux fonts\`)`],
+      ["FR-027 to FR-032", `Shahid N. Shah, direct statements, 2026-11-27 (mise, tools, GitHub sign-in, \`workshop ssh\`)`],
+      ["FR-024 to FR-026", "Shahid N. Shah, direct statements, 2026-11-27 (Debian 13 acceptance run)"],
+    ],
+  ),
+];
