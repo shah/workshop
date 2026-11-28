@@ -1,6 +1,11 @@
 {
   "compilerOptions": {
     "strict": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noImplicitReturns": true,
+    "noUncheckedSideEffectImports": true,
+    "isolatedModules": true,
     "noEmit": true,
     "target": "ESNext",
     "module": "ESNext",

@@ -407,7 +407,9 @@ run changes nothing.
   or literal-union identifiers, and external data read only through typed
   decoders. The whole program MUST pass `tsc` with `strict`,
   `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and the
-  unused-code checks. The number of `as` casts in `src/` MUST NOT grow.
+  unused-code checks, on TypeScript 7 or later, with
+  `verbatimModuleSyntax`, `erasableSyntaxOnly`, `noImplicitReturns` and
+  `isolatedModules` (no enums, namespaces or parameter properties). The number of `as` casts in `src/` MUST NOT grow.
 - **FR-081**: A `service` profile MUST exist and MUST NOT be installed by
   `workshop apply`. It MUST apply where `traefik` is on PATH, the `traefik`
   service is running, or a container named `traefik` or running a `traefik`

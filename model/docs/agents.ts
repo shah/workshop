@@ -33,6 +33,12 @@ fallback, no migration or backward-compatibility code for earlier install
 methods. \`update\` is fetch, preview from a worktree, \`merge --ff-only\`,
 \`apply\`, and refuses on a dirty, detached or diverged checkout. The
 installed CLI is a copy; there is no \`dev on|off\` symlink mode.`,
+    `The type check runs on TypeScript 7 or later (pinned in
+\`tools/typecheck/package.json\`), with \`verbatimModuleSyntax\`,
+\`erasableSyntaxOnly\` and \`isolatedModules\` on: no enums, namespaces or
+parameter properties, and \`import type\` for types. The syntax-tree lint
+uses the TypeScript 6 compatibility package, because TypeScript 7's own
+API is still unstable. Adopt new type-safety options as they appear.`,
     `Model choices as tagged unions (\`kind\` fields) and handle them with
 exhaustive \`switch\` statements ending in \`assertNever\`.`,
     `Every command must be idempotent. \`plan\` computes only the steps that

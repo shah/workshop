@@ -70,10 +70,12 @@ export function assertNever(value: never): never {
 /** Reads typed fields from an object and remembers the first thing wrong. */
 class Reader {
   error: string | undefined;
-  constructor(
-    private readonly object: Obj,
-    private readonly at: string,
-  ) {}
+  private readonly object: Obj;
+  private readonly at: string;
+  constructor(object: Obj, at: string) {
+    this.object = object;
+    this.at = at;
+  }
   private bad(key: string, rule: string): void {
     this.error ??= `${this.at}${key}: ${rule}`;
   }
