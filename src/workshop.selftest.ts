@@ -49,6 +49,7 @@ case "$1" in
     done | while read -r name; do
       grep -qx "$name" "$state/installed" 2>/dev/null || echo "$name" >> "$state/installed"
       bin=$name; [ "$name" = ripgrep ] && bin=rg
+      [ "$name" = bun ] && continue # the real Bun runs the tests
       cat > "$data/shims/$bin" <<'SHIM'
 #!/bin/sh
 if [ "__BIN__" = zoxide ]; then
@@ -287,33 +288,18 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       ].every((l) => first?.some((s) => s.label === l)),
     );
 
-    // Reuse a verified Oh My Posh download from the real cache, if there is one.
-    const target = mod.poshTarget();
-    const poshOnPath = !!Bun.which("oh-my-posh", { PATH: env["PATH"] ?? "" });
-    if (target) {
-      const asset = mod.ohMyPosh.assets[target];
-      const name = `oh-my-posh-${mod.ohMyPosh.version}-${asset.file}`;
-      const real = join(mod.makeContext(process.env).cacheDir, name);
-      const shared = join(root, "cache", "workshop", name);
-      if (existsSync(real) && !existsSync(shared)) {
-        await mkdir(dirname(shared), { recursive: true });
-        await writeFile(shared, await readFile(real));
-      }
-    }
-    check(
-      "fresh plan installs pinned Oh My Posh when none is on PATH",
-      poshOnPath || !target || !!first?.some((s) => s.kind === "download"),
-    );
-
     const apply1 = cli(["apply", "--yes"]);
     check("apply succeeds", apply1.code === 0, apply1.err + apply1.out);
-    if (target && !poshOnPath) {
-      const posh = mod.makeContext(env).poshBinary;
-      const v = sh([posh, "version"]);
+    {
+      const list = await readFile(
+        join(home, ".config", "mise", "conf.d", "workshop.toml"),
+        "utf8",
+      ).catch(() => "");
       check(
-        "installed Oh My Posh runs and is the pinned version",
-        v.code === 0 && v.out.trim() === mod.ohMyPosh.version,
-        v.out + v.err,
+        "the mise tool list pins Bun and Oh My Posh",
+        list.includes(`"bun" = "${mod.bunPin.version}"`) &&
+          list.includes(`"oh-my-posh" = "${mod.ohMyPosh.version}"`),
+        list,
       );
     }
     const apply2 = cli(["apply", "--yes"]);

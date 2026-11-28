@@ -1,0 +1,64 @@
+# The real mise, on every runner, from nothing: no Bun, no mise, no tools.
+# The bootstrap installs the pinned mise (SHA-256 checked), mise installs Bun and
+# the default tools, then `workshop apply` runs. This is also the weekly canary
+# for mise itself, which moves fast.
+name: real mise
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "install/**"
+      - "src/workshop.ts"
+      - ".github/workflows/mise-real.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "41 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    name: bootstrap (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          [
+            ubuntu-latest,
+            ubuntu-24.04-arm,
+            macos-latest,
+            macos-13,
+            windows-latest,
+            windows-11-arm,
+          ]
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WORKSHOP_REF: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap (Linux and macOS)
+        if: runner.os != 'Windows'
+        run: sh install/bootstrap.sh
+      - name: Bootstrap (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./install/bootstrap.ps1
+      - name: A second run changes nothing
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then pwsh -File install/bootstrap.ps1 | tee second.txt
+          else sh install/bootstrap.sh | tee second.txt; fi
+          grep -q "No changes needed." second.txt
+      - name: The tools run
+        shell: bash
+        run: |
+          mise="$HOME/.local/share/workshop/bin/mise"
+          "$mise" ls
+          for t in bun gh rg fd bat fzf eza zoxide atuin oh-my-posh; do
+            printf '%s: ' "$t"
+            "$mise" exec -- "$t" --version | head -1
+          done

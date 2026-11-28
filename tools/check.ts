@@ -7,7 +7,7 @@
  *  3. every generated file is current
  *  4. the ontology has no dangling reference
  *  5. every shipped profile is modeled, has a guide, and uses no private-only selector
- *  6. both bootstraps pin the same Bun with the same checksums
+ *  6. both bootstraps pin the same mise (with checksums) and Bun
  *  7. requirement ids are unique
  *
  * The self-test (`bun run test`) is separate because it takes longer.
@@ -19,7 +19,7 @@ import { pages } from "../model/docs/index.ts";
 import { guides } from "../model/guides/index.ts";
 import { shippedProfiles } from "../model/guide.ts";
 import { buildOntology, dangling, shippedProfileFiles } from "./ontology.ts";
-import { bunPin } from "../src/workshop.ts";
+import { bunPin, miseRelease } from "../src/workshop.ts";
 
 const root = resolve(import.meta.dir, "..");
 const problems: string[] = [];
@@ -110,46 +110,43 @@ console.log(
   `ok   ${entities.length} ontology entities, ${onDisk.length} profiles, ${Object.keys(guides).length} guides`,
 );
 
-// 6. The bootstraps pin the same Bun.
+// 6. The bootstraps pin the same Bun and the same mise, and match the constants.
 const sh = readFileSync(join(root, "install", "bootstrap.sh"), "utf8");
 const ps1 = readFileSync(join(root, "install", "bootstrap.ps1"), "utf8");
-const shVersion = /^BUN_VERSION=(\S+)$/m.exec(sh)?.[1];
-const psVersion = /\$BunVersion = '([^']+)'/.exec(ps1)?.[1];
-if (shVersion === undefined || shVersion !== psVersion) {
-  const message = `bootstraps pin different Bun versions (${shVersion} vs ${psVersion})`;
-  problems.push(message);
-  console.error(`FAIL ${message}`);
-}
-if (shVersion !== undefined && shVersion !== bunPin.version) {
-  const message = `bunPin (${bunPin.version}) differs from the bootstraps (${shVersion})`;
-  problems.push(message);
-  console.error(`FAIL ${message}`);
-}
-const shSums = new Map(
-  [...sh.matchAll(/^\s+([a-z0-9-]+)\) echo ([0-9a-f]{64}) ;;$/gm)].flatMap(
-    (m) =>
-      m[1] !== undefined && m[2] !== undefined ? [[m[1], m[2]] as const] : [],
-  ),
-);
-const psSums = new Map(
-  [...ps1.matchAll(/^\s+'([a-z0-9-]+)'\s+= '([0-9a-f]{64})'$/gm)].flatMap(
-    (m) =>
-      m[1] !== undefined && m[2] !== undefined ? [[m[1], m[2]] as const] : [],
-  ),
-);
-if (shSums.size < 6 || psSums.size < 3) {
-  problems.push("could not read the pinned Bun checksums from the bootstraps");
-  console.error(
-    "FAIL could not read the pinned Bun checksums from the bootstraps",
-  );
-}
-for (const [target, sum] of psSums)
-  if (shSums.has(target) && shSums.get(target) !== sum) {
-    problems.push(`Bun checksum for ${target} differs between bootstraps`);
-    console.error(`FAIL Bun checksum for ${target} differs between bootstraps`);
+const pinChecks: Array<
+  [string, string | undefined, string | undefined, string]
+> = [
+  [
+    "Bun",
+    /^BUN_VERSION=(\S+)$/m.exec(sh)?.[1],
+    /\$BunVersion = '([^']+)'/.exec(ps1)?.[1],
+    bunPin.version,
+  ],
+  [
+    "mise",
+    /^MISE_VERSION=(\S+)$/m.exec(sh)?.[1],
+    /\$MiseVersion = '([^']+)'/.exec(ps1)?.[1],
+    miseRelease.version,
+  ],
+];
+for (const [name, inSh, inPs, constant] of pinChecks) {
+  if (inSh === undefined || inSh !== inPs || inSh !== constant) {
+    const message = `${name} pins differ: bootstrap.sh ${inSh}, bootstrap.ps1 ${inPs}, src/workshop.ts ${constant}`;
+    problems.push(message);
+    console.error(`FAIL ${message}`);
   }
+}
+const sums = [
+  ...sh.matchAll(/^\s+[a-z0-9-]+\) echo ([0-9a-f]{64}) ;;$/gm),
+  ...ps1.matchAll(/^\s+'[a-z0-9-]+'\s+= '([0-9a-f]{64})'$/gm),
+];
+if (sums.length !== 8) {
+  const message = `expected 8 pinned mise checksums in the bootstraps, found ${sums.length}`;
+  problems.push(message);
+  console.error(`FAIL ${message}`);
+}
 console.log(
-  `ok   bootstraps pin Bun ${shVersion ?? "?"} with ${shSums.size + psSums.size} checksums`,
+  `ok   bootstraps pin mise ${miseRelease.version} (${sums.length} checksums) and Bun ${bunPin.version}`,
 );
 
 // 7. Requirement ids are unique.

@@ -48,7 +48,6 @@ import {
   fileMode,
   planContent,
   readText,
-  sha256Of,
   stripBlocks,
   upsertBlock,
   writeAtomic,
@@ -263,92 +262,14 @@ export const cliVersion = "0.11.1";
 /** The Bun release the bootstraps install; `tools/check.ts` checks it matches BUN_VERSION in both. */
 export const bunPin = { version: "1.4.4" } as const;
 export const minimumBun = "1.4.0";
-/** The Oh My Posh release workshop installs when none is on PATH, by Bun-style target. */
-export const ohMyPosh = {
-  version: "33.4.1",
-  assets: {
-    "linux-x64": {
-      file: "posh-linux-amd64",
-      sha256:
-        "48f0f61b1f106ec296f024ebaae675c4cd6f2a185a4132f9adfcd4db7f3a3a9d",
-    },
-    "linux-arm64": {
-      file: "posh-linux-arm64",
-      sha256:
-        "32001936db4f51d7ee4d5312823d1fb72eda8ec1fe6ce2efcaba884ec33d6129",
-    },
-    "darwin-x64": {
-      file: "posh-darwin-amd64",
-      sha256:
-        "b6090ccab2544870b6b7672eb9baf9c3f18073044e84fa405af968d9c28a58b4",
-    },
-    "darwin-arm64": {
-      file: "posh-darwin-arm64",
-      sha256:
-        "3f8667d918df22eb2e975d0dc39c71081b7cef6d843a33c070c405f039fba810",
-    },
-    "windows-x64": {
-      file: "posh-windows-amd64.exe",
-      sha256:
-        "3ae87ffa0b0f0126baf3f0d176fb4e326cb6ec082b13a9cdd10d6cf8aa2f73fc",
-    },
-    "windows-arm64": {
-      file: "posh-windows-arm64.exe",
-      sha256:
-        "ecd288b918e652f187bc49212a9684aa6eb14ae4c1dbf237c418ce25ff55a0ff",
-    },
-  },
-} as const;
-export type PoshTarget = keyof typeof ohMyPosh.assets;
-/** The mise release workshop installs when none is on PATH; bare binaries, SHA-256 from its SHASUMS256.txt. */
-export const miseRelease = {
-  version: "2026.11.14",
-  assets: {
-    "linux-x64": {
-      file: "mise-v2026.11.14-linux-x64",
-      sha256:
-        "6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6",
-    },
-    "linux-x64-musl": {
-      file: "mise-v2026.11.14-linux-x64-musl",
-      sha256:
-        "3b2dbc7011bfd96c4b1160db2bca9f0937f226cc61ae5beddfd1fec536e81b2a",
-    },
-    "linux-arm64": {
-      file: "mise-v2026.11.14-linux-arm64",
-      sha256:
-        "7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698",
-    },
-    "linux-arm64-musl": {
-      file: "mise-v2026.11.14-linux-arm64-musl",
-      sha256:
-        "7a5252b6a4f30baa96486234e9f217c9f9aaef2343f32b744cd1a54fb4248268",
-    },
-    "macos-x64": {
-      file: "mise-v2026.11.14-macos-x64",
-      sha256:
-        "7f38115f28c6cef9d344bc528670d1033d24a9385455013768e78ad6203d9791",
-    },
-    "macos-arm64": {
-      file: "mise-v2026.11.14-macos-arm64",
-      sha256:
-        "ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79",
-    },
-    "windows-x64": {
-      file: "mise-v2026.11.14-windows-x64.exe",
-      sha256:
-        "d190f5d00fd79d4c7bff1f3f5f4e41aa0b4a2a1a9002e6fca1977367be36413e",
-    },
-    "windows-arm64": {
-      file: "mise-v2026.11.14-windows-arm64.exe",
-      sha256:
-        "1f2caac177da781843b36a8ff764f6b5ecec9df3090ea89053b3e6aea7a648fb",
-    },
-  },
-} as const;
-export type MiseTarget = keyof typeof miseRelease.assets;
+/** The Oh My Posh release mise installs; the version is pinned, mise does the download. */
+export const ohMyPosh = { version: "33.4.1" } as const;
+/** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
+export const miseRelease = { version: "2026.11.14" } as const;
 /** Developer tools every machine gets from mise, by mise registry name. */
 export const defaultTools = {
+  bun: bunPin.version,
+  "oh-my-posh": ohMyPosh.version,
   gh: "latest",
   ripgrep: "latest",
   fd: "latest",
@@ -409,7 +330,6 @@ export const stepKinds = [
   "toml-fill",
   "remove",
   "command",
-  "download",
   "tools",
 ] as const;
 export const packageManagers = [
@@ -815,6 +735,12 @@ export function makeContext(env: Env = process.env): Context {
     return join(xdg(env, home, spec.base, spec.fallback), spec.relative);
   };
   const binDir = dirname(p("bin"));
+  const miseShimDir = join(
+    env["MISE_DATA_DIR"] && isAbsolute(env["MISE_DATA_DIR"])
+      ? env["MISE_DATA_DIR"]
+      : join(xdg(env, home, "XDG_DATA_HOME", ".local/share"), "mise"),
+    "shims",
+  );
   return {
     env,
     platform: detectPlatform(env),
@@ -841,13 +767,11 @@ export function makeContext(env: Env = process.env): Context {
       "conf.d",
       "workshop.toml",
     ),
-    miseShims: join(
-      env["MISE_DATA_DIR"] && isAbsolute(env["MISE_DATA_DIR"])
-        ? env["MISE_DATA_DIR"]
-        : join(xdg(env, home, "XDG_DATA_HOME", ".local/share"), "mise"),
-      "shims",
+    miseShims: miseShimDir,
+    poshBinary: join(
+      miseShimDir,
+      process.platform === "win32" ? "oh-my-posh.exe" : "oh-my-posh",
     ),
-    poshBinary: p("posh") + (process.platform === "win32" ? ".exe" : ""),
     stateDir: dirname(p("receipt")),
     receipt: p("receipt"),
     cacheDir: p("downloads"),
@@ -2185,90 +2109,6 @@ export function commandEnv(
 // Plan: the desired end state, as steps that differ from what is on disk
 // ---------------------------------------------------------------------------
 
-/** The pinned Oh My Posh build for this OS and CPU, if there is one. */
-export function poshTarget(
-  os: NodeJS.Platform = process.platform,
-  arch: string = process.arch,
-): PoshTarget | undefined {
-  const name =
-    os === "linux"
-      ? "linux"
-      : os === "darwin"
-        ? "darwin"
-        : os === "win32"
-          ? "windows"
-          : undefined;
-  const cpu = arch === "x64" ? "x64" : arch === "arm64" ? "arm64" : undefined;
-  const target = name && cpu ? `${name}-${cpu}` : undefined;
-  return target && target in ohMyPosh.assets
-    ? (target as PoshTarget)
-    : undefined;
-}
-
-/** One download step for a pinned release file that is missing or not the pinned build. */
-async function planPinned(
-  ctx: Context,
-  pin: {
-    label: string;
-    url: string;
-    sha256: string;
-    cacheName: string;
-    path: string;
-  },
-): Promise<Step | undefined> {
-  const current = await sha256Of(pin.path);
-  if (current === pin.sha256) return;
-  return {
-    kind: "download",
-    url: pin.url,
-    sha256: pin.sha256,
-    cache: join(ctx.cacheDir, pin.cacheName),
-    path: pin.path,
-    mode: 0o755,
-    label: pin.label,
-    create: current === undefined,
-  };
-}
-
-/** Oh My Posh, when the prompt wants it and none is on PATH. */
-async function planPosh(
-  ctx: Context,
-  config: WorkshopConfig,
-): Promise<Step | undefined> {
-  const prompt = config.prompt ?? { kind: "oh-my-posh" };
-  if (prompt.kind !== "oh-my-posh" || prompt.install === false) return;
-  if (Bun.which("oh-my-posh", { PATH: ctx.env["PATH"] ?? "" })) return;
-  const target = poshTarget();
-  if (!target) return;
-  const asset = ohMyPosh.assets[target];
-  return planPinned(ctx, {
-    label: `Oh My Posh ${ohMyPosh.version}`,
-    url: `https://github.com/JanDeDobbeleer/oh-my-posh/releases/download/v${ohMyPosh.version}/${asset.file}`,
-    sha256: asset.sha256,
-    cacheName: `oh-my-posh-${ohMyPosh.version}-${asset.file}`,
-    path: ctx.poshBinary,
-  });
-}
-
-/** The pinned mise build for this OS and CPU, if there is one. */
-export function miseTarget(
-  os: NodeJS.Platform = process.platform,
-  arch: string = process.arch,
-  musl: boolean = existsSync("/etc/alpine-release"),
-): MiseTarget | undefined {
-  const cpu = arch === "x64" ? "x64" : arch === "arm64" ? "arm64" : undefined;
-  if (!cpu) return;
-  const name =
-    os === "linux"
-      ? `linux-${cpu}${musl ? "-musl" : ""}`
-      : os === "darwin"
-        ? `macos-${cpu}`
-        : os === "win32"
-          ? `windows-${cpu}`
-          : undefined;
-  return name && name in miseRelease.assets ? (name as MiseTarget) : undefined;
-}
-
 function miseOnPath(ctx: Context): string | undefined {
   return Bun.which("mise", { PATH: ctx.env["PATH"] ?? "" }) ?? undefined;
 }
@@ -2344,24 +2184,6 @@ export function miseMissing(
   }
 }
 
-/** mise itself (when none is on PATH). */
-async function planMise(
-  ctx: Context,
-  config: WorkshopConfig,
-): Promise<Step | undefined> {
-  if (!toolManagerOn(config) || miseOnPath(ctx)) return;
-  const target = miseTarget();
-  if (!target) return;
-  const asset = miseRelease.assets[target];
-  return planPinned(ctx, {
-    label: `mise ${miseRelease.version}`,
-    url: `https://github.com/jdx/mise/releases/download/v${miseRelease.version}/${asset.file}`,
-    sha256: asset.sha256,
-    cacheName: `mise-${miseRelease.version}-${asset.file}`,
-    path: ctx.miseBinary,
-  });
-}
-
 /**
  * The tool list file and mise itself come first; installing the tools comes
  * last, after the rest of the apply, so a slow or failed download never blocks
@@ -2395,14 +2217,12 @@ async function planTools(
       "mise tool list",
     )),
   );
-  const download = await planMise(ctx, config);
-  if (download) early.push(download);
   const binary = miseBinaryFor(ctx);
   const present = await exists(binary);
   const names = wanted.map(([name]) => name);
   const env = cleanEnv(ctx.env);
   const missing = present ? miseMissing(binary, env, ctx.home, names) : names;
-  if (missing.length && (present || download))
+  if (missing.length && present)
     late.push({
       kind: "tools",
       binary,
@@ -2677,8 +2497,6 @@ export async function plan(
         "Oh My Posh theme",
       )),
     );
-  const posh = await planPosh(ctx, config);
-  if (posh) steps.push(posh);
   const tools = await planTools(ctx, config);
   steps.push(...tools.early);
 
@@ -3321,7 +3139,6 @@ async function applyAll(steps: readonly Step[]): Promise<void> {
       case "json-fill":
       case "toml-fill":
       case "remove":
-      case "download":
         await applyFileStep(step);
         break;
       case "tools": {
@@ -4791,9 +4608,6 @@ async function doctor(ctx: Context): Promise<{
       detail: found ? purpose : `not installed (${purpose})`,
       ...(found ? { version: toolVersion(found, args ?? ["--version"]) } : {}),
     });
-  const poshByApply = !!(await planPosh(ctx, config).catch(() => undefined));
-  const miseByApply =
-    toolManagerOn(config) && !!miseTarget() && !miseOnPath(ctx);
   for (const tool of tools) {
     if (tool.linuxOnly && !(ctx.platform === "linux" || ctx.platform === "wsl"))
       continue;
@@ -4804,9 +4618,7 @@ async function doctor(ctx: Context): Promise<{
       !!tool.mise && wanted.has(tool.mise) && toolManagerOn(config);
     row(tool.name, tool.purpose, found, level, tool.versionArgs);
     if (found) continue;
-    if (tool.name === "oh-my-posh" && poshByApply) byApply.push("Oh My Posh");
-    else if (tool.name === "mise" && miseByApply) byApply.push("mise");
-    else if (providedByMise) byApply.push(tool.mise!);
+    if (providedByMise) byApply.push(tool.mise!);
     else missing.push(tool);
   }
   // Tools you added to `tools` that doctor has no row for.
@@ -5089,7 +4901,7 @@ async function planUninstall(ctx: Context, purge: boolean): Promise<Removal[]> {
         ] as Array<[string, string]>)
       : []),
     [ctx.miseToolsFile, "mise tool list"],
-    [ctx.dataDir, "installed CLI, theme, and downloaded Oh My Posh and mise"],
+    [ctx.dataDir, "installed CLI, theme and mise"],
     [ctx.stateDir, "state and install receipt"],
     [ctx.cacheDir, "download cache"],
   ];
@@ -5351,7 +5163,7 @@ const pinList = (): Pin[] => [
     version: bunPin.version,
     source: { kind: "github", repo: "oven-sh/bun", tagPrefix: "bun-v" },
     checksums:
-      "the release's SHASUMS256.txt; BUN_VERSION in install/bootstrap.sh and install/bootstrap.ps1",
+      "mise installs it; `bunPin` in src/workshop.ts and BUN_VERSION in the bootstraps",
   },
   {
     name: "oh-my-posh",
@@ -5361,13 +5173,14 @@ const pinList = (): Pin[] => [
       repo: "JanDeDobbeleer/oh-my-posh",
       tagPrefix: "v",
     },
-    checksums: "the release's checksums.txt; `ohMyPosh` in src/workshop.ts",
+    checksums: "mise installs it; `ohMyPosh` in src/workshop.ts",
   },
   {
     name: "mise",
     version: miseRelease.version,
     source: { kind: "github", repo: "jdx/mise", tagPrefix: "v" },
-    checksums: "the release's SHASUMS256.txt; `miseRelease` in src/workshop.ts",
+    checksums:
+      "the release's SHASUMS256.txt; MISE_VERSION and the per-platform checksums in install/bootstrap.sh and install/bootstrap.ps1",
   },
   ...Object.entries(dependencies).map(([name, version]): Pin => ({
     name,
@@ -8281,8 +8094,6 @@ function describeStep(ctx: Context, step: Step): string {
       return `remove ${step.label}: ${tilde(ctx, step.path)} [remove]`;
     case "tools":
       return `install ${step.label}: ${step.names.join(", ")} [tools]`;
-    case "download":
-      return `${step.create ? "install" : "update"} ${step.label}: ${tilde(ctx, step.path)} (SHA-256 checked) [download]`;
     case "command":
       return `run ${step.label}: ${step.run.join(" ")} (because \`${step.unless.join(" ")}\` fails) [command]`;
     case "file":

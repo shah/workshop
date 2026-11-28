@@ -9,19 +9,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  applyFileStep,
   applySteps,
   isFileStep,
   isWindows,
   planContent,
   planDirectory,
-  planDownload,
   planRemove,
-  sha256Hex,
   stripBlocks,
   upsertBlock,
   writeAtomic,
-  type FileStep,
 } from "./steps.ts";
 
 const root = mkdtempSync(join(tmpdir(), "steps-"));
@@ -97,92 +93,6 @@ describe("directories and removal", () => {
   test("isFileStep tells file steps from others", () => {
     expect(isFileStep({ kind: "remove" })).toBe(true);
     expect(isFileStep({ kind: "tools" })).toBe(false);
-  });
-});
-
-describe("pinned downloads", () => {
-  const body = new TextEncoder().encode("pinned bytes\n");
-  let hits = 0;
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: (request) => {
-      hits++;
-      return new URL(request.url).pathname === "/missing"
-        ? new Response("no", { status: 404 })
-        : new Response(body);
-    },
-  });
-  const base = `http://127.0.0.1:${server.port}`;
-  afterAll(() => void server.stop(true));
-
-  test("verified, cached, installed, and then converged", async () => {
-    const path = join(root, "bin", "tool");
-    const cache = join(root, "cache", "tool");
-    const plan = await planDownload(
-      `${base}/tool`,
-      sha256Hex(body),
-      cache,
-      path,
-      0o755,
-      "tool",
-    );
-    expect(plan).toHaveLength(1);
-    await applySteps(plan);
-    expect(readFileSync(path, "utf8")).toBe("pinned bytes\n");
-    expect(
-      await planDownload(
-        `${base}/tool`,
-        sha256Hex(body),
-        cache,
-        path,
-        0o755,
-        "tool",
-      ),
-    ).toEqual([]);
-    // Reinstalling from the cache needs no network.
-    rmSync(path);
-    const before = hits;
-    await applySteps(
-      await planDownload(
-        `${base}/tool`,
-        sha256Hex(body),
-        cache,
-        path,
-        0o755,
-        "tool",
-      ),
-    );
-    expect(hits).toBe(before);
-    expect(readFileSync(path, "utf8")).toBe("pinned bytes\n");
-  });
-  test("a checksum mismatch installs nothing", async () => {
-    const path = join(root, "bin", "bad");
-    const step: FileStep = {
-      kind: "download",
-      url: `${base}/tool`,
-      sha256: "0".repeat(64),
-      cache: join(root, "cache", "bad"),
-      path,
-      mode: 0o755,
-      label: "bad",
-      create: true,
-    };
-    await expect(applyFileStep(step)).rejects.toThrow("checksum mismatch");
-    expect(await planRemove(path, "bad")).toEqual([]);
-  });
-  test("a failed download says so", async () => {
-    const step: FileStep = {
-      kind: "download",
-      url: `${base}/missing`,
-      sha256: "0".repeat(64),
-      cache: join(root, "cache", "m"),
-      path: join(root, "bin", "m"),
-      mode: 0o755,
-      label: "m",
-      create: true,
-    };
-    await expect(applyFileStep(step)).rejects.toThrow("HTTP 404");
   });
 });
 

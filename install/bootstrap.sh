@@ -5,8 +5,9 @@
 #   sh install/bootstrap.sh              # from a checkout of github.com/shah/workshop
 #
 # Safe to re-run. It needs git (it stops with the install command when git
-# is missing), makes sure Bun 1.4+ is present (a pinned release, checked by
-# SHA-256, installed under ~/.bun without sudo), clones shah/workshop to
+# is missing), makes sure Bun 1.4+ is present (mise installs the pinned Bun;
+# mise itself is the one pinned download, checked by SHA-256 and kept under
+# ~/.local/share/workshop/bin, no sudo), clones shah/workshop to
 # $WORKSPACES_HOME/github.com/shah/workshop (or fast-forwards it), and runs
 # `workshop apply` from that checkout. A second run reports "No changes
 # needed." Set WORKSHOP_REF to a branch, tag or commit to try something other
@@ -14,6 +15,7 @@
 set -eu
 
 BUN_VERSION=1.4.4
+MISE_VERSION=2026.11.14
 OWNER=shah
 REPO=workshop
 DIRECTORY=src
@@ -31,7 +33,7 @@ xdg() { # VARIABLE fallback -> an absolute XDG base, ignoring relative values as
   esac
 }
 cache_dir="$(xdg XDG_CACHE_HOME .cache)/workshop"
-bun_dir=${BUN_INSTALL:-$home/.bun}
+mise_home=$(xdg XDG_DATA_HOME .local/share)/workshop/bin
 
 fetch() { # URL DEST [HEADER]
   if have curl; then
@@ -82,79 +84,68 @@ install_hint() { # PACKAGE -> the install command for this distribution
   fi
 }
 
-bun_target() {
+mise_target() { # -> the mise release file suffix for this OS and CPU
   os=$(uname -s)
   arch=$(uname -m)
   case $os in
     Linux) os=linux ;;
-    Darwin) os=darwin ;;
+    Darwin) os=macos ;;
     *) die "unsupported OS $os (on Windows, use bootstrap.ps1)" ;;
   esac
   case $arch in
     x86_64 | amd64) arch=x64 ;;
-    aarch64 | arm64) arch=aarch64 ;;
+    aarch64 | arm64) arch=arm64 ;;
     *) die "unsupported CPU $arch" ;;
   esac
   target=$os-$arch
   if [ "$os" = linux ] && { [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; }; then
     target=$target-musl
   fi
-  if [ "$arch" = x64 ]; then
-    if [ "$os" = linux ]; then
-      grep -qw avx2 /proc/cpuinfo 2>/dev/null || target=$target-baseline
-    else
-      [ "$(sysctl -n hw.optional.avx2_0 2>/dev/null || echo 0)" = 1 ] || target=$target-baseline
-    fi
-  fi
   printf '%s\n' "$target"
 }
 
-bun_sha256() { # pinned checksums from the Bun v1.4.4 release SHASUMS256.txt
+mise_sha256() { # pinned checksums from the mise v2026.11.14 release SHASUMS256.txt
   case $1 in
-    linux-x64) echo bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c ;;
-    linux-x64-baseline) echo e0446eb55995772eb9894bebae9a6be368d985a8b9271ee124486f9946eedd76 ;;
-    linux-x64-musl) echo a5a8ccc5e74dcb883fe974f125a7bdb3b41e5195ed1b870e73f17effd3eb2b2d ;;
-    linux-x64-musl-baseline) echo 6e9c37098b293920aed28bfb51ab240e26d23bfdd9bbfecb3ad428ac166549bc ;;
-    linux-aarch64) echo baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e ;;
-    linux-aarch64-musl) echo 57f01b02ac7113c61c935f28f38c2eab849e3c970dab21f8b640a87b1ef65009 ;;
-    darwin-x64) echo 50a3491f73abc2fe81673171a85762d3bc2cc1680ccecadd983de99adf77977e ;;
-    darwin-x64-baseline) echo d4a155adfbfd09155eb3ba05c9e3a544f39297d7a68616d3c7759f67ab5c47dc ;;
-    darwin-aarch64) echo c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510 ;;
+    linux-x64) echo 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6 ;;
+    linux-x64-musl) echo 3b2dbc7011bfd96c4b1160db2bca9f0937f226cc61ae5beddfd1fec536e81b2a ;;
+    linux-arm64) echo 7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698 ;;
+    linux-arm64-musl) echo 7a5252b6a4f30baa96486234e9f217c9f9aaef2343f32b744cd1a54fb4248268 ;;
+    macos-x64) echo 7f38115f28c6cef9d344bc528670d1033d24a9385455013768e78ad6203d9791 ;;
+    macos-arm64) echo ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79 ;;
     *) return 1 ;;
   esac
 }
 
-ensure_bun() {
-  for candidate in "$(command -v bun 2>/dev/null || true)" "$bun_dir/bin/bun"; do
-    [ -n "$candidate" ] && [ -x "$candidate" ] || continue
-    if version_ok "$("$candidate" --version 2>/dev/null || true)"; then
-      BUN=$candidate
-      return 0
-    fi
-  done
-  have unzip || die "needs unzip to install Bun. Install it with: $(install_hint unzip), then re-run"
-  target=$(bun_target)
-  expected=$(bun_sha256 "$target") || die "no pinned checksum for bun-$target"
-  mkdir -p "$cache_dir"
-  zip=$cache_dir/bun-v$BUN_VERSION-$target.zip
-  if [ ! -f "$zip" ] || [ "$(sha256 "$zip")" != "$expected" ]; then
-    say "downloading Bun $BUN_VERSION ($target)"
-    fetch "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-$target.zip" "$zip.part"
-    if [ "$(sha256 "$zip.part")" != "$expected" ]; then
-      rm -f "$zip.part"
-      die "Bun checksum mismatch; nothing was installed"
-    fi
-    mv -f "$zip.part" "$zip"
+# Bun comes from mise, so the only download this script verifies is mise itself.
+ensure_mise() { # -> sets MISE
+  found=$(command -v mise 2>/dev/null || true)
+  if [ -n "$found" ]; then MISE=$found; return 0; fi
+  MISE=$mise_home/mise
+  target=$(mise_target)
+  expected=$(mise_sha256 "$target") || die "no pinned checksum for mise-$target"
+  if [ -x "$MISE" ] && [ "$(sha256 "$MISE")" = "$expected" ]; then return 0; fi
+  mkdir -p "$mise_home"
+  say "downloading mise $MISE_VERSION ($target)"
+  fetch "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-$target" "$MISE.part"
+  if [ "$(sha256 "$MISE.part")" != "$expected" ]; then
+    rm -f "$MISE.part"
+    die "mise checksum mismatch; nothing was installed"
   fi
-  unpack=$(mktemp -d "${TMPDIR:-/tmp}/workshop-bun-XXXXXX")
-  unzip -q -o "$zip" -d "$unpack"
-  mkdir -p "$bun_dir/bin"
-  cp "$unpack/bun-$target/bun" "$bun_dir/bin/bun.workshop-new"
-  chmod 755 "$bun_dir/bin/bun.workshop-new"
-  mv -f "$bun_dir/bin/bun.workshop-new" "$bun_dir/bin/bun"
-  rm -rf "$unpack"
-  BUN=$bun_dir/bin/bun
-  say "installed Bun $("$BUN" --version) at $BUN"
+  chmod 755 "$MISE.part"
+  mv -f "$MISE.part" "$MISE"
+}
+
+# Sets RUN_BUN to the words that run Bun 1.4+: one already on PATH, else the pinned Bun through mise.
+ensure_bun() {
+  candidate=$(command -v bun 2>/dev/null || true)
+  if [ -n "$candidate" ] && version_ok "$("$candidate" --version 2>/dev/null || true)"; then
+    RUN_BUN=$candidate
+    return 0
+  fi
+  ensure_mise
+  say "installing Bun $BUN_VERSION with mise"
+  "$MISE" install "bun@$BUN_VERSION" >&2 || die "mise could not install Bun $BUN_VERSION"
+  RUN_BUN="$MISE exec bun@$BUN_VERSION -- bun"
 }
 
 workspaces_root() { # $WORKSPACES_HOME, else ~/Work on Omarchy, else ~/workspaces
@@ -215,12 +206,12 @@ main() {
   if [ -f "$0" ]; then
     here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
     if [ -f "$here/workshop.ts" ]; then
-      exec "$BUN" --no-env-file "$here/workshop.ts" apply --yes "$@"
+      exec $RUN_BUN --no-env-file "$here/workshop.ts" apply --yes "$@"
     fi
   fi
   # Piped from the network: the checkout is the source.
   ensure_checkout
-  exec "$BUN" --no-env-file "$CHECKOUT/$DIRECTORY/workshop.ts" apply --yes "$@"
+  exec $RUN_BUN --no-env-file "$CHECKOUT/$DIRECTORY/workshop.ts" apply --yes "$@"
 }
 
 main "$@"

@@ -102,7 +102,6 @@ ws:workshop a ws:Toolkit ;
     ws:makesStep ws:step-toml-fill ;
     ws:makesStep ws:step-remove ;
     ws:makesStep ws:step-command ;
-    ws:makesStep ws:step-download ;
     ws:makesStep ws:step-tools ;
     ws:selectsBy ws:selector-always ;
     ws:selectsBy ws:selector-platform ;
@@ -139,6 +138,8 @@ ws:workshop a ws:Toolkit ;
     ws:installs ws:bin-oh-my-posh ;
     ws:installs ws:bin-mise ;
     ws:toolManager ws:bin-mise ;
+    ws:defaultTool "bun" ;
+    ws:defaultTool "oh-my-posh" ;
     ws:defaultTool "gh" ;
     ws:defaultTool "ripgrep" ;
     ws:defaultTool "fd" ;
@@ -511,9 +512,6 @@ ws:step-remove a ws:StepKind ;
 ws:step-command a ws:StepKind ;
     ws:name "command" ;
     rdfs:comment "A profile command hook; planned only while its unless check fails." .
-ws:step-download a ws:StepKind ;
-    ws:name "download" ;
-    rdfs:comment "Installs a pinned, SHA-256 checked release file workshop owns." .
 ws:step-tools a ws:StepKind ;
     ws:name "tools" ;
     rdfs:comment "Runs mise install for the tool list; the last apply step, and it fails if a tool is still missing." .

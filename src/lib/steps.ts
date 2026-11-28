@@ -20,7 +20,6 @@
  * | `json-fill` | unset keys of a JSON file                                  | keeps the file's |
  * | `toml-fill` | unset keys of a TOML file                                  | keeps the file's |
  * | `remove`    | the path is gone                                           | n/a              |
- * | `download`  | a pinned file whose SHA-256 is verified before it is used  | set              |
  *
  * `seed`, `block`, `json-fill` and `toml-fill` steps carry the already merged
  * content: computing the merge (see `upsertBlock`) is the planner's job, and
@@ -60,12 +59,7 @@ export const contentKinds = [
 ] as const;
 export type ContentKind = (typeof contentKinds)[number];
 
-export const fileStepKinds = [
-  "directory",
-  ...contentKinds,
-  "remove",
-  "download",
-] as const;
+export const fileStepKinds = ["directory", ...contentKinds, "remove"] as const;
 
 export interface DirectoryStep {
   readonly kind: "directory";
@@ -90,19 +84,7 @@ export interface RemoveStep {
   readonly label: string;
 }
 
-export interface DownloadStep {
-  readonly kind: "download";
-  readonly url: string;
-  readonly sha256: string;
-  /** Where the verified bytes are kept, so a re-run needs no network. */
-  readonly cache: string;
-  readonly path: string;
-  readonly mode: number;
-  readonly label: string;
-  readonly create: boolean;
-}
-
-export type FileStep = DirectoryStep | ContentStep | RemoveStep | DownloadStep;
+export type FileStep = DirectoryStep | ContentStep | RemoveStep;
 
 export const isFileStep = (step: { readonly kind: string }): boolean =>
   fileStepKinds.some((kind) => kind === step.kind);
@@ -163,27 +145,6 @@ export async function writeAtomic(
   await rename(temporary, target);
 }
 
-/** Fetch a pinned file into the cache (reusing a verified copy), then install it. */
-export async function download(step: DownloadStep): Promise<void> {
-  let bytes: Uint8Array | undefined;
-  if ((await sha256Of(step.cache)) === step.sha256)
-    bytes = new Uint8Array(await Bun.file(step.cache).arrayBuffer());
-  if (bytes === undefined) {
-    const response = await fetch(step.url);
-    if (!response.ok)
-      throw new Error(
-        `${step.label}: download failed (HTTP ${response.status}).`,
-      );
-    bytes = new Uint8Array(await response.arrayBuffer());
-    if (sha256Hex(bytes) !== step.sha256)
-      throw new Error(
-        `${step.label}: checksum mismatch; nothing was installed.`,
-      );
-    await writeAtomic(step.cache, bytes, 0o644);
-  }
-  await writeAtomic(step.path, bytes, step.mode);
-}
-
 /** Apply one file step. */
 export async function applyFileStep(step: FileStep): Promise<void> {
   switch (step.kind) {
@@ -200,9 +161,6 @@ export async function applyFileStep(step: FileStep): Promise<void> {
       return;
     case "remove":
       await rm(step.path, { force: true });
-      return;
-    case "download":
-      await download(step);
       return;
     default:
       return assertNever(step);
@@ -274,33 +232,6 @@ export async function planRemove(
   label: string,
 ): Promise<RemoveStep[]> {
   return (await exists(path)) ? [{ kind: "remove", path, label }] : [];
-}
-
-/** One download step for a pinned file that is missing or is not the pinned build. */
-export async function planDownload(
-  url: string,
-  sha256: string,
-  cache: string,
-  path: string,
-  mode: number,
-  label: string,
-): Promise<DownloadStep[]> {
-  const current = await sha256Of(path);
-  const currentMode = await fileMode(path);
-  if (current === sha256 && (currentMode === undefined || currentMode === mode))
-    return [];
-  return [
-    {
-      kind: "download",
-      url,
-      sha256,
-      cache,
-      path,
-      mode,
-      label,
-      create: current === undefined,
-    },
-  ];
 }
 
 // ---------------------------------------------------------------------------

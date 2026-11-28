@@ -125,7 +125,6 @@ export const stepKindText: Readonly<Record<StepKind, string | null>> = {
   command: "A profile command hook; planned only while its unless check fails.",
   tools:
     "Runs mise install for the tool list; the last apply step, and it fails if a tool is still missing.",
-  download: "Installs a pinned, SHA-256 checked release file workshop owns.",
 };
 
 export const selectorKindText: Readonly<

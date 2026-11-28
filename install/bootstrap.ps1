@@ -4,9 +4,10 @@
 #   .\install\bootstrap.ps1             # from a checkout of github.com/shah/workshop
 #
 # Safe to re-run. It needs git (it stops with the winget command when git is
-# missing), makes sure Bun 1.4+ is present (a pinned release, checked by
-# SHA-256, installed under ~\.bun without admin rights), adds ~\.bun\bin and
-# ~\.local\bin to your user PATH once, clones shah/workshop to
+# missing), makes sure Bun 1.4+ is present (mise installs the pinned Bun; mise
+# itself is the one pinned download, checked by SHA-256 and kept under
+# ~\.local\share\workshop\bin, no admin rights), adds ~\.local\bin to your user
+# PATH once, clones shah/workshop to
 # $env:WORKSPACES_HOME\github.com\shah\workshop (default ~\workspaces), or
 # fast-forwards it, and runs `workshop apply` from that checkout. A second run
 # reports "No changes needed." Set $env:WORKSHOP_REF to a branch, tag or commit
@@ -22,17 +23,11 @@
 
   $BunVersion = '1.4.4'
   $Owner = 'shah'; $Repo = 'workshop'; $Directory = 'src'
-  # Pinned checksums from the Bun v1.4.4 release SHASUMS256.txt.
+  $MiseVersion = '2026.11.14'
+  # Pinned checksums from the mise v2026.11.14 release SHASUMS256.txt (the official zip, which carries mise-shim.exe).
   $Checksums = @{
-    'windows-x64'           = 'cd2c0fccc78f3ede1f50ca827a15f063eda13d4d150a3d0674f4f6e323d864a5'
-    'windows-x64-baseline'  = '0f20ce6674d4f2dbcc8c5d59fdf99f7ba45f8c3b367e0f5781cbfa30a1c78d99'
-    'windows-aarch64'       = '2d57a0eec0cb44d95c918c3f9734f60455a1306ae5085d76fc68f44e3ee30d09'
-    'linux-x64'             = 'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c'
-    'linux-x64-baseline'    = 'e0446eb55995772eb9894bebae9a6be368d985a8b9271ee124486f9946eedd76'
-    'linux-aarch64'         = 'baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e'
-    'darwin-x64'            = '50a3491f73abc2fe81673171a85762d3bc2cc1680ccecadd983de99adf77977e'
-    'darwin-x64-baseline'   = 'd4a155adfbfd09155eb3ba05c9e3a544f39297d7a68616d3c7759f67ab5c47dc'
-    'darwin-aarch64'        = 'c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510'
+    'windows-x64'   = 'f1a197ba2d5e4b0ccac323038efd55b007846c6d38828baf529439387b61eb5a'
+    'windows-arm64' = '84b775314cb92f394c0974f514c591165c250618be86b1f8829c59a5763b4225'
   }
 
   function Say([string]$Message) { Write-Host "workshop bootstrap: $Message" }
@@ -49,8 +44,8 @@
   }
 
   $CacheDir = Join-Path (Get-XdgBase 'XDG_CACHE_HOME' '.cache') 'workshop'
-  $BunDir = if ($env:BUN_INSTALL) { $env:BUN_INSTALL } else { Join-Path $HomeDir '.bun' }
-  $BunExe = Join-Path (Join-Path $BunDir 'bin') ($(if ($OnWindows) { 'bun.exe' } else { 'bun' }))
+  $MiseDir = Join-Path (Join-Path (Get-XdgBase 'XDG_DATA_HOME' '.local/share') 'workshop') 'bin'
+  $MiseExe = Join-Path $MiseDir ($(if ($OnWindows) { 'mise.exe' } else { 'mise' }))
   $BinDir = Split-Path -Parent (Join-Path (Get-XdgBase 'XDG_BIN_HOME' '.local/bin') 'workshop')
 
   function Test-BunVersion([string]$Path) {
@@ -63,50 +58,50 @@
     return ($major -gt 1) -or ($major -eq 1 -and $minor -ge 4)
   }
 
-  function Get-BunTarget {
-    $arch = if ($OnWindows) { $env:PROCESSOR_ARCHITECTURE } else { [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() }
-    $cpu = switch -Regex ($arch) { '^(AMD64|X64)$' { 'x64' } '^(ARM64|Arm64)$' { 'aarch64' } default { throw "Unsupported CPU: $arch" } }
-    $os = if ($OnWindows) { 'windows' } elseif ($IsMacOS) { 'darwin' } else { 'linux' }
-    $target = "$os-$cpu"
-    if ($cpu -eq 'x64') {
-      # .NET Core can tell whether the CPU has AVX2; Windows PowerShell 5.1 cannot, so it uses the baseline build.
-      $avx2 = $false
-      try { $avx2 = [bool]([type]'System.Runtime.Intrinsics.X86.Avx2')::IsSupported } catch { $avx2 = $false }
-      if (-not $avx2) { $target = "$target-baseline" }
-    }
-    return $target
-  }
-
   function Get-Sha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 
-  function Install-Bun {
-    $found = Get-Command bun -ErrorAction SilentlyContinue
-    foreach ($candidate in @($(if ($found) { $found.Source }), $BunExe)) {
-      if (Test-BunVersion $candidate) { return $candidate }
-    }
-    $target = Get-BunTarget
+  # mise is the only download this script verifies; Bun and the rest come from it.
+  function Install-Mise {
+    $found = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue
+    if ($found) { return $found.Source }
+    if (-not $OnWindows) { throw 'On Linux and macOS, use bootstrap.sh.' }
+    $arch = $env:PROCESSOR_ARCHITECTURE
+    $target = switch -Regex ($arch) { '^(AMD64|X64)$' { 'windows-x64' } '^(ARM64|Arm64)$' { 'windows-arm64' } default { throw "Unsupported CPU: $arch" } }
     $expected = $Checksums[$target]
-    if (-not $expected) { throw "No pinned checksum for bun-$target." }
     New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
-    $zip = Join-Path $CacheDir "bun-v$BunVersion-$target.zip"
+    $zip = Join-Path $CacheDir "mise-v$MiseVersion-$target.zip"
     if (-not (Test-Path -LiteralPath $zip) -or (Get-Sha256 $zip) -ne $expected) {
-      Say "downloading Bun $BunVersion ($target)"
+      Say "downloading mise $MiseVersion ($target)"
       $part = "$zip.part"
-      Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/oven-sh/bun/releases/download/bun-v$BunVersion/bun-$target.zip" -OutFile $part
-      if ((Get-Sha256 $part) -ne $expected) { Remove-Item -Force $part; throw 'Bun checksum mismatch; nothing was installed.' }
+      Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/jdx/mise/releases/download/v$MiseVersion/mise-v$MiseVersion-$target.zip" -OutFile $part
+      if ((Get-Sha256 $part) -ne $expected) { Remove-Item -Force $part; throw 'mise checksum mismatch; nothing was installed.' }
       Move-Item -Force $part $zip
     }
-    $unpack = Join-Path ([IO.Path]::GetTempPath()) ("workshop-bun-" + [guid]::NewGuid())
-    try {
-      Expand-Archive -LiteralPath $zip -DestinationPath $unpack -Force
-      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $BunExe) | Out-Null
-      Copy-Item -Force (Join-Path (Join-Path $unpack "bun-$target") (Split-Path -Leaf $BunExe)) $BunExe
-      if (-not $OnWindows) { & chmod 755 $BunExe }
-    } finally {
-      Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $unpack
+    if (-not (Test-Path -LiteralPath $MiseExe)) {
+      $unpack = Join-Path ([IO.Path]::GetTempPath()) ("workshop-mise-" + [guid]::NewGuid())
+      try {
+        Expand-Archive -LiteralPath $zip -DestinationPath $unpack -Force
+        New-Item -ItemType Directory -Force -Path $MiseDir | Out-Null
+        foreach ($name in 'mise.exe', 'mise-shim.exe') {
+          $file = Get-ChildItem -LiteralPath $unpack -Recurse -Filter $name | Select-Object -First 1
+          if ($file) { Copy-Item -Force $file.FullName (Join-Path $MiseDir $name) }
+        }
+      } finally {
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $unpack
+      }
     }
-    Say "installed Bun $((& $BunExe --version | Out-String).Trim()) at $BunExe"
-    return $BunExe
+    return $MiseExe
+  }
+
+  # Returns the command words that run Bun 1.4+: one already on PATH, else the pinned Bun through mise.
+  function Get-BunCommand {
+    $found = Get-Command bun -ErrorAction SilentlyContinue
+    if ($found -and (Test-BunVersion $found.Source)) { return @($found.Source) }
+    $mise = Install-Mise
+    Say "installing Bun $BunVersion with mise"
+    & $mise install "bun@$BunVersion"
+    if ($LASTEXITCODE -ne 0) { throw "mise could not install Bun $BunVersion." }
+    return @($mise, 'exec', "bun@$BunVersion", '--', 'bun')
   }
 
   function Add-UserPath([string]$Directory) {
@@ -175,8 +170,7 @@
     throw "workshop bootstrap needs git. Install it with: $hint, then re-run."
   }
 
-  $bun = Install-Bun
-  Add-UserPath (Split-Path -Parent $BunExe)
+  $bun = @(Get-BunCommand)
   Add-UserPath $BinDir
 
   $here = if ($PSCommandPath) { Split-Path -Parent $PSCommandPath } else { $null }
@@ -185,6 +179,8 @@
   } else {
     $script = Join-Path (Update-Checkout) "$Directory/workshop.ts"
   }
-  & $bun --no-env-file $script apply --yes @args
+  $exe = $bun[0]
+  $lead = @($bun | Select-Object -Skip 1)
+  & $exe @lead --no-env-file $script apply --yes @args
   if ($LASTEXITCODE -ne 0) { throw "workshop apply failed (exit $LASTEXITCODE)." }
 } @args
