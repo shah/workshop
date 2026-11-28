@@ -175,7 +175,9 @@ changed only inside one marked block or by adding keys that are unset.`),
 macOS and Windows 11+, with Bun 1.4 or newer.`),
   fr("FR-008", `The bootstraps MUST install only mise from a pinned release whose
 SHA-256 they verify, into the user's account, and MUST get the latest Bun
-from that mise when no Bun 1.4 or newer is on PATH.`),
+from that mise when no Bun 1.4 or newer is on PATH. A mise already on PATH MUST
+be used instead of a second copy, and `apply` MUST refuse one older than the
+pinned release, saying how to update it.`),
   fr("FR-009", `Paths MUST follow the XDG Base Directory spec on every OS,
 including macOS and Windows, ignoring relative \`XDG_*\` values.`),
   h(3, "Shell emit"),

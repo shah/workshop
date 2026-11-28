@@ -244,6 +244,8 @@ export const cliVersion = "0.11.1";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
+/** The oldest mise `apply` accepts: the release workshop is tested with. A mise already on PATH is used as it is, if it is at least this new. */
+export const minimumMise = miseRelease.version;
 /** Developer tools every machine gets from mise, by mise registry name. */
 export const defaultTools = {
   bun: "latest",
@@ -3052,6 +3054,13 @@ async function applyAll(steps: readonly Step[]): Promise<void> {
         await applyFileStep(step);
         break;
       case "tools": {
+        const have = parseVersion(
+          capture([step.binary, "--version"], { env: step.env }) ?? "",
+        );
+        if (have === undefined || !versionAtLeast(have, minimumMise))
+          throw new Error(
+            `${step.label}: ${step.binary} is mise ${have ?? "of an unknown version"}, and workshop needs ${minimumMise} or newer. Update it (\`mise self-update\`, or your package manager), or remove it so the bootstrap's copy is used.`,
+          );
         const r = Bun.spawnSync([step.binary, "install"], {
           env: step.env,
           cwd: step.cwd,
