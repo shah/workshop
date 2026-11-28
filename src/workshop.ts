@@ -17,7 +17,9 @@ import {
   readdirSync,
   realpathSync,
   statSync,
+  writeSync,
 } from "node:fs";
+import { format } from "node:util";
 import {
   chmod,
   lstat,
@@ -9674,7 +9676,36 @@ export async function main(argv: string[]): Promise<number> {
 // Piped output is asynchronous on Windows: wait for both streams to drain before exiting, or it is lost.
 const drained = (stream: NodeJS.WriteStream): Promise<void> =>
   new Promise((done) => stream.write("", () => done()));
-if (import.meta.main)
+/**
+ * Windows with piped or redirected output loses a large console.log when the
+ * process ends (Bun writes it asynchronously), so write to the descriptor
+ * synchronously there. Only the entry point does this; imports are untouched.
+ */
+function writeSynchronously(): void {
+  if (process.platform !== "win32") return;
+  const send =
+    (fd: 1 | 2) =>
+    (...parts: unknown[]) => {
+      const bytes = new TextEncoder().encode(`${format(...parts)}\n`);
+      let done = 0;
+      while (done < bytes.length) {
+        try {
+          done += writeSync(fd, bytes, done);
+        } catch (error) {
+          if (!(
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "EAGAIN"
+          ))
+            return;
+        }
+      }
+    };
+  console.log = send(1);
+  console.error = send(2);
+}
+if (import.meta.main) {
+  writeSynchronously();
   void main(process.argv.slice(2)).then(async (code) => {
     await Promise.all([drained(process.stdout), drained(process.stderr)]);
     // Leave through the event loop so Windows can finish writing a large piped
@@ -9682,3 +9713,4 @@ if (import.meta.main)
     process.exitCode = code;
     setTimeout(() => process.exit(code), 3000).unref();
   });
+}
