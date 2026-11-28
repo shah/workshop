@@ -231,7 +231,10 @@ try {
       const fragment = readFileSync(
         await generated("nginx", "proxier.conf"),
         "utf8",
-      ).replace("listen 80;", `listen 127.0.0.1:${ports.front};`);
+      ).replace(
+        /listen 80( default_server)?;/g,
+        (_all, def) => `listen 127.0.0.1:${ports.front}${def ?? ""};`,
+      );
       const include = join(root, "proxier.conf");
       writeFileSync(include, fragment);
       const main = join(root, "nginx.conf");
