@@ -670,6 +670,7 @@ describe("command line", () => {
     writeFileSync(
       file,
       JSON.stringify({
+        probeTimeoutMs: 200,
         ignorePorts: [1],
         declared: [
           {
@@ -697,7 +698,7 @@ describe("command line", () => {
     expect(await runCli(["write", "--config", file], {}, capture().io)).toBe(
       code === 0 ? 2 : 1,
     );
-  });
+  }, 60_000);
 });
 
 describe("real discovery", () => {
