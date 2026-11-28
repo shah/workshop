@@ -60,7 +60,7 @@ jobs:
           curl -fsSL -o sums.txt "$base/caddy_${CADDY_VERSION}_checksums.txt"
           awk -v f="caddy_${CADDY_VERSION}_linux_amd64.tar.gz" '$2 == f || $2 == "*" f' sums.txt | tee wanted.txt
           test -s wanted.txt
-          sha256sum -c wanted.txt
+          sha512sum -c wanted.txt
           mkdir -p "$HOME/bin" && tar xzf "caddy_${CADDY_VERSION}_linux_amd64.tar.gz" -C "$HOME/bin" caddy
           echo "$HOME/bin" >> "$GITHUB_PATH"
       - run: bun tools/e2e/real.ts caddy

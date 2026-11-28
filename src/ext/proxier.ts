@@ -1203,7 +1203,8 @@ export interface Dynamic {
   readonly http: {
     readonly routers: Readonly<Record<string, DynamicRouter>>;
     readonly services: Readonly<Record<string, DynamicService>>;
-    readonly middlewares: Readonly<Record<string, DynamicMiddleware>>;
+    /** Left out when empty: Traefik rejects an empty `middlewares` map. */
+    readonly middlewares?: Readonly<Record<string, DynamicMiddleware>>;
   };
 }
 
@@ -1290,7 +1291,9 @@ export function toDynamic(
     http: {
       routers: Object.fromEntries(routers),
       services: Object.fromEntries(backends),
-      middlewares: Object.fromEntries(middlewares),
+      ...(middlewares.length > 0
+        ? { middlewares: Object.fromEntries(middlewares) }
+        : {}),
     },
   };
 }

@@ -354,7 +354,7 @@ describe("traefik configuration", () => {
       tls: { certResolver: "le" },
       priority: 5,
     });
-    expect(d.http.middlewares["api-strip"]).toEqual({
+    expect(d.http.middlewares?.["api-strip"]).toEqual({
       stripPrefix: { prefixes: ["/v1"] },
     });
     expect(d.http.services["api"]?.loadBalancer.servers).toEqual([

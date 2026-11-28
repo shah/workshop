@@ -51,6 +51,9 @@ function run(
   return child;
 }
 
+/** What the front end last answered, for the failure report. */
+let lastSeen = "nothing yet";
+
 /** A GET with a chosen Host header (fetch does not let a script set one). */
 function asked(host: string, port: number): Promise<string | undefined> {
   return new Promise((done) => {
@@ -59,16 +62,17 @@ function asked(host: string, port: number): Promise<string | undefined> {
       (response) => {
         const chunks: Buffer[] = [];
         response.on("data", (chunk: Buffer) => chunks.push(chunk));
-        response.on("end", () =>
-          done(
-            response.statusCode === 200
-              ? Buffer.concat(chunks).toString()
-              : undefined,
-          ),
-        );
+        response.on("end", () => {
+          const body = Buffer.concat(chunks).toString();
+          lastSeen = `${response.statusCode ?? "?"} ${body.slice(0, 200)}`;
+          done(response.statusCode === 200 ? body : undefined);
+        });
       },
     );
-    request.on("error", () => done(undefined));
+    request.on("error", (error) => {
+      lastSeen = error.message;
+      done(undefined);
+    });
     request.on("timeout", () => {
       request.destroy();
       done(undefined);
@@ -87,7 +91,7 @@ async function until<T>(
     if (found !== undefined) return found;
     await pause(1000);
   }
-  throw new Error(`timed out waiting for ${what}`);
+  throw new Error(`timed out waiting for ${what} (last answer: ${lastSeen})`);
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
