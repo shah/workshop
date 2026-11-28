@@ -12,7 +12,9 @@
  * One file, no imports from workshop.
  */
 import { createHash } from "node:crypto";
-import { basename, dirname, join } from "node:path";
+import { posix } from "node:path";
+
+const { basename, dirname, join } = posix;
 
 /** What the caller typed is wrong (a bad target, a bad port); the CLI answers with exit code 2. */
 export class InvalidInput extends Error {}

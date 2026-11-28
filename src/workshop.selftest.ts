@@ -71,6 +71,10 @@ echo "__BIN__ 1.2.3"
 SHIM
       sed "s/__BIN__/$bin/" "$data/shims/$bin" > "$data/shims/$bin.tmp" && mv "$data/shims/$bin.tmp" "$data/shims/$bin"
       chmod +x "$data/shims/$bin"
+      # Windows runs a shim through a .cmd of the same name (sh comes from Git).
+      if [ "@{OS:-}" = Windows_NT ]; then
+        printf '@sh "%%~dp0%s" %%*\r\n' "$bin" > "$data/shims/$bin.cmd"
+      fi
       echo "stub: installed $name" >&2
     done
     ;;
@@ -1800,7 +1804,7 @@ exit 0`,
         "agent start creates the branch worktree and starts the agent in it",
         started.code === 0 &&
           (await calls()).includes(
-            `claude in ${realpathSync(join(th, "repo.wt", "feat-x"))}`,
+            `claude in ${realpathSync.native(join(th, "repo.wt", "feat-x"))}`,
           ),
         started.out + started.err + (await calls()),
       );
@@ -3021,7 +3025,7 @@ esac
       check(
         "the receipt names the checkout and its commit",
         !!rc &&
-          realpathSync(rc.checkout) === realpathSync(checkout) &&
+          realpathSync.native(rc.checkout) === realpathSync.native(checkout) &&
           rc.revision === seedHead(),
         JSON.stringify(rc),
       );
@@ -3179,7 +3183,11 @@ esac
       const link = join(root, "sym-link");
       await mkdir(sh1);
       await mkdir(real);
-      await symlink(real, link);
+      await symlink(
+        real,
+        link,
+        process.platform === "win32" ? "junction" : undefined,
+      );
       const se = { ...baseEnv(sh1), WORKSPACES_HOME: link };
       const add1 = cli(
         ["git", "add", origin, "--name", "symfx"],
@@ -3228,7 +3236,15 @@ esac
           ),
         preview.out + preview.err,
       );
-      const gone = sh([launcher, "uninstall", "--yes"], root, re);
+      // On Windows the launcher is a .cmd that deletes itself mid-run ("The batch
+      // file cannot be found"), so run the same command through Bun there.
+      const gone = sh(
+        process.platform === "win32"
+          ? [bun, "--no-env-file", script, "uninstall", "--yes"]
+          : [launcher, "uninstall", "--yes"],
+        root,
+        re,
+      );
       const rc = await readFile(join(rmHome, ".bashrc"), "utf8");
       check(
         "uninstall --yes removes the block, launcher, copy, state and cache",

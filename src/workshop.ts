@@ -259,7 +259,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.11.0";
+export const cliVersion = "0.11.1";
 /** The Bun release the bootstraps install; `tools/check.ts` checks it matches BUN_VERSION in both. */
 export const bunPin = { version: "1.4.4" } as const;
 export const minimumBun = "1.4.0";
@@ -4125,7 +4125,7 @@ type CheckoutState = "missing" | "clean" | "dirty" | "not-a-checkout";
 /** Same file or directory once symlinks are followed (macOS /tmp, a symlinked ~/Work). */
 function samePath(a: string, b: string): boolean {
   try {
-    return realpathSync(a) === realpathSync(b);
+    return realpathSync.native(a) === realpathSync.native(b);
   } catch {
     return resolve(a) === resolve(b);
   }
@@ -4328,6 +4328,15 @@ async function gitRemove(ctx: Context, name: string): Promise<void> {
 // Secrets
 // ---------------------------------------------------------------------------
 
+/** Standard input as text. Bun.stdin.text() never settles on Windows pipes, so
+ * the process would exit 0 silently; the Node stream does. */
+async function readStdinText(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin)
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function setSecret(
   ctx: Context,
   variable: string,
@@ -4358,7 +4367,7 @@ async function setSecret(
       );
   }
   let value: string;
-  if (options.stdin) value = (await Bun.stdin.text()).replace(/\r?\n$/, "");
+  if (options.stdin) value = (await readStdinText()).replace(/\r?\n$/, "");
   else {
     const clack = await prompts();
     const answer = await clack.password({
@@ -6887,7 +6896,7 @@ async function sshAuthorize(
     lines = ((await readText(resolve(expandHome(ctx, o.file)))) ?? "").split(
       "\n",
     );
-  else if (o.stdin) lines = (await Bun.stdin.text()).split("\n");
+  else if (o.stdin) lines = (await readStdinText()).split("\n");
   else {
     const user = o.github!;
     if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(user))
