@@ -439,6 +439,18 @@ run changes nothing.
   which the owner reviews. A lookup that fails MUST be reported per pin, not
   fail the command. `src/lib/pins.ts` MUST take its network function as a
   parameter.
+- **FR-093**: `workshop apply` MUST keep a thin `AGENTS.md` in the home
+  folder by default: pointers (`workshop context --json`, `commands --json`,
+  `mcp`, `signin`, `wt new`, `profile catalog`, where the settings and
+  repositories are, where the documentation is), not documentation. The
+  `agentsFile` setting MUST control it: `write` (default true), `path`
+  (default `~/AGENTS.md`; a relative path is under the home folder) and
+  `existing` (`leave`, the default, or `append`). The file MUST be written
+  only when it does not exist, when it already holds workshop's marked block
+  (only the block changes; text outside it is kept), or when `existing` is
+  `append` (only the block is added). A file with damaged markers MUST be left
+  alone. `workshop agent status` MUST report the file's state, and
+  `uninstall` MUST remove the block.
 - **FR-078**: `workshop apply` MUST install `shop` as a second launcher
   (`shop.cmd` too on Windows) that behaves exactly like `workshop`, and
   `uninstall` MUST remove both. Documentation MUST name the command
@@ -681,6 +693,7 @@ run changes nothing.
 | FR-070 to FR-072       | Shahid N. Shah, direct statement, 2026-11-27 (a fish-like `cd` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")                                                                                                                                                            |
 | FR-073 to FR-075       | Shahid N. Shah, direct statements, 2026-11-27 (`workshop profile catalog`; a `profile.d/*.ts.md` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")                                     |
 | FR-076, FR-077         | Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")                                                                                                               |
+| FR-093                 | Shahid N. Shah, direct statement, 2026-11-28 (a thin AGENTS.md in $HOME by default so an agent that joins knows how to operate the workshop; configurable location and on/off; never overwrite unless it is ours)                                                                                                                 |
 | FR-092                 | Shahid N. Shah, direct statement, 2026-11-28 (`workshop pins`, proposing new Bun, Oh My Posh and mise versions for review, "all the 'Other changes worth making'")                                                                                                                                                                |
 | FR-091                 | Shahid N. Shah, direct statement, 2026-11-28 (`workshop mcp`, exposing only the query commands to agents read-only, "all the 'Other changes worth making'")                                                                                                                                                                       |
 | FR-090                 | Shahid N. Shah, direct statement, 2026-11-28 (proxier emitting Caddy, nginx and Cloudflare Tunnel configuration, and a JSON Schema for the /.service documents, "all the 'Other changes worth making'")                                                                                                                           |

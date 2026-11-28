@@ -103,6 +103,10 @@ Rules for a person or an AI agent changing anything in this repository.
 - `workshop mcp` offers only `query` commands that take `--json` and have
   no required argument, each with no arguments of its own. Never add an
   argument, a `change` command or a way to pass flags through it.
+- The home `AGENTS.md` (`agentsFile`, `planAgentsFile`) may only be written when
+  absent, when it holds our marked block (only the block changes), or with
+  `existing: "append"` (only the block is added). Never make it overwrite a file
+  that is not ours.
 - Agent mode (`runningUnderAgent`) keeps `workshop shell` output plain and
   silent. `profile allow` must keep refusing under `detectedAgent`, which
   `WORKSHOP_AGENT=0` can't switch off. The self-test strips agent variables

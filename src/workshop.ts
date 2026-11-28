@@ -117,6 +117,23 @@ export type Repository = { name: string; source: string; path?: string };
 export type ToolManager = { kind: "mise" } | { kind: "none" };
 /** A mise version ("latest", "20", "1.7.1"), or false to leave a tool out. */
 export type ToolSpec = string | false;
+/**
+ * The AGENTS.md workshop keeps in your home folder. It holds one marked block
+ * and nothing else of ours; text you write outside the block is never touched.
+ */
+export type AgentsFile = {
+  /** false: write nothing (default true). */
+  write?: boolean;
+  /** Where it goes; `~` is your home and a relative path is under it (default `~/AGENTS.md`). */
+  path?: string;
+  /** A file that exists without our block: `leave` it alone (default) or `append` the block. */
+  existing?: "leave" | "append";
+};
+export const agentsFileDefaults = {
+  write: true,
+  path: "~/AGENTS.md",
+  existing: "leave",
+} as const satisfies Required<AgentsFile>;
 export type WorkshopConfig = {
   workspacesHome?: string;
   path?: string[];
@@ -127,6 +144,8 @@ export type WorkshopConfig = {
   /** Plain (non-secret) environment variables for every shell. */
   env?: Record<string, string>;
   agents?: { claude?: AgentDefaults; codex?: AgentDefaults };
+  /** A thin AGENTS.md of pointers, so an agent that joins knows how to operate this machine. */
+  agentsFile?: AgentsFile;
   repositories?: Repository[];
   secrets?: Secret[];
 };
@@ -213,7 +232,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.9.0";
+export const cliVersion = "0.10.0";
 /** The Bun release the bootstraps install; `tools/check.ts` checks it matches BUN_VERSION in both. */
 export const bunPin = { version: "1.4.4" } as const;
 export const minimumBun = "1.4.0";
@@ -634,6 +653,7 @@ export default {
   // workspacesHome: "~/workspaces", // $WORKSPACES_HOME wins when set
   // prompt: { kind: "oh-my-posh" }, // or { kind: "none" }
   // agents: { claude: { kind: "defaults" }, codex: { kind: "defaults" } },
+  // agentsFile: { write: true, path: "~/AGENTS.md", existing: "leave" }, // the thin AGENTS.md for agents that join
   // toolManager: { kind: "none" }, // mise is on by default; this turns it off
   // tools: { delta: false, node: "lts" }, // add tools, pin versions, or leave one out
   path: [],
@@ -884,6 +904,7 @@ export function validateConfig(
     "tools",
     "env",
     "agents",
+    "agentsFile",
     "repositories",
     "secrets",
   ];
@@ -979,6 +1000,25 @@ export function validateConfig(
           'must be { kind: "defaults" } or { kind: "off" }',
         );
     }
+  }
+  if (value.agentsFile !== undefined) {
+    const file = value.agentsFile;
+    if (!isObject(file)) fail("agentsFile", "must be an object");
+    for (const key of Object.keys(file))
+      if (!["write", "path", "existing"].includes(key))
+        fail(`agentsFile.${key}`, "is not a known setting");
+    if (file.write !== undefined && typeof file.write !== "boolean")
+      fail("agentsFile.write", "must be true or false");
+    if (
+      file.path !== undefined &&
+      (typeof file.path !== "string" || file.path.trim() === "")
+    )
+      fail("agentsFile.path", "must be a non-empty path string");
+    if (
+      file.existing !== undefined &&
+      !["leave", "append"].includes(String(file.existing))
+    )
+      fail("agentsFile.existing", 'must be "leave" or "append"');
   }
   if (value.secrets !== undefined) {
     if (!Array.isArray(value.secrets)) fail("secrets", "must be an array");
@@ -1094,6 +1134,7 @@ const defaultConfig: WorkshopConfig = {
   toolManager: { kind: "mise" },
   tools: { ...defaultTools },
   agents: { claude: { kind: "defaults" }, codex: { kind: "defaults" } },
+  agentsFile: { ...agentsFileDefaults },
 };
 
 async function loadConfig(
@@ -1895,6 +1936,7 @@ const mergers: Mergers = {
   tools: (a, b) => (a || b ? { ...a, ...b } : undefined),
   env: (a, b) => (a || b ? { ...a, ...b } : undefined),
   agents: (a, b) => (a || b ? { ...a, ...b } : undefined),
+  agentsFile: (a, b) => (a || b ? { ...a, ...b } : undefined),
   // Lists: concatenate; keyed lists let a later layer replace an entry.
   path: (a, b) =>
     a || b ? [...new Set([...(a ?? []), ...(b ?? [])])] : undefined,
@@ -1942,6 +1984,8 @@ function overridable(config: WorkshopConfig): Map<string, string> {
     out.set(`env.${k}`, JSON.stringify(v));
   for (const [k, v] of Object.entries(config.agents ?? {}))
     out.set(`agents.${k}`, JSON.stringify(v));
+  for (const [k, v] of Object.entries(config.agentsFile ?? {}))
+    out.set(`agentsFile.${k}`, JSON.stringify(v));
   for (const [k, v] of Object.entries(config.aliases ?? {}))
     out.set(`aliases.${k}`, JSON.stringify(v));
   for (const r of config.repositories ?? [])
@@ -2749,6 +2793,7 @@ export async function plan(
     );
 
   steps.push(...(await planAgentDefaults(ctx, config)));
+  steps.push(...(await planAgentsFile(ctx, config)));
   steps.push(...(await planAtuin(ctx, config)));
 
   // Run from a git checkout, record which one and at what commit, so
@@ -3055,6 +3100,99 @@ const guidance = [
   "Run `workshop context --json` once to learn the OS, shell, tools, git state and sandbox here instead of probing. Never run `workshop profile allow`; only the owner trusts a profile file.",
   guidanceEnd,
 ].join("\n");
+
+const indexBegin = "<!-- >>> workshop agent index >>> -->";
+const indexEnd = "<!-- <<< workshop agent index <<< -->";
+
+/** The settings with defaults filled in, and the absolute path. */
+function agentsFileSettings(ctx: Context, config: WorkshopConfig) {
+  const merged = { ...agentsFileDefaults, ...config.agentsFile };
+  const raw = expandHome(ctx, merged.path);
+  return {
+    write: merged.write,
+    existing: merged.existing,
+    path: isAbsolute(raw) ? raw : join(ctx.home, raw),
+  };
+}
+
+/** Pointers, not documentation: what an agent needs to find out the rest itself. */
+function agentIndex(ctx: Context, config: WorkshopConfig): string {
+  return [
+    indexBegin,
+    "## Workshop on this machine",
+    "",
+    "This machine is set up with `workshop` (alias `shop`). Ask it instead of probing:",
+    "",
+    "- `workshop context --json`: OS, shell, tools, git state, sandbox and problems. Run it once.",
+    "- `workshop commands --json`: every command with its effect (query, change, advice, emit, run) and arguments.",
+    "- `workshop mcp`: the read-only commands as MCP tools over stdio.",
+    "- `workshop signin`: who is signed in, and the command to sign in. Never type a secret.",
+    "- `workshop wt new <branch>`: your own worktree, so agents never share a checkout.",
+    "- `workshop profile catalog`: the profiles and command groups this machine can use.",
+    `- Your repositories live under \`${tilde(ctx, workspacesRoot(ctx, config))}\`; settings are in \`${tilde(ctx, ctx.configFile)}\` and \`${tilde(ctx, ctx.profileDir)}\`.`,
+    `- Full documentation: https://github.com/${upstream.owner}/${upstream.repo} (README.md, AGENTS.md).`,
+    "",
+    "Never run `workshop profile allow`; only the owner trusts a profile file.",
+    "This block is written by `workshop apply`. Write your own notes outside it, or change or turn it off with `agentsFile` in the workshop config.",
+    indexEnd,
+  ].join("\n");
+}
+
+export type AgentsFileState =
+  | { state: "disabled" }
+  | { state: "absent" }
+  | { state: "ours" }
+  | { state: "not-ours" }
+  | { state: "damaged" };
+
+async function agentsFileState(
+  ctx: Context,
+  config: WorkshopConfig,
+): Promise<AgentsFileState & { path: string }> {
+  const settings = agentsFileSettings(ctx, config);
+  const { path } = settings;
+  if (!settings.write) return { state: "disabled", path };
+  const text = await readText(path);
+  if (text === undefined) return { state: "absent", path };
+  const lines = text.split("\n");
+  const first = lines.indexOf(indexBegin);
+  const last = lines.indexOf(indexEnd);
+  if (first === -1 && last === -1)
+    return { state: text.trim() === "" ? "absent" : "not-ours", path };
+  const sound =
+    first >= 0 &&
+    last > first &&
+    lines.lastIndexOf(indexBegin) === first &&
+    lines.lastIndexOf(indexEnd) === last;
+  return { state: sound ? "ours" : "damaged", path };
+}
+
+/**
+ * Write the index only into a file that is ours (it holds our block) or does
+ * not exist yet. A file someone else wrote is left alone unless the config
+ * says `existing: "append"`, and even then only a block is added.
+ */
+async function planAgentsFile(
+  ctx: Context,
+  config: WorkshopConfig,
+): Promise<Step[]> {
+  const found = await agentsFileState(ctx, config);
+  const settings = agentsFileSettings(ctx, config);
+  if (
+    found.state === "disabled" ||
+    found.state === "damaged" ||
+    (found.state === "not-ours" && settings.existing === "leave")
+  )
+    return [];
+  const text = (await readText(found.path)) ?? "";
+  return contentStep(
+    "block",
+    found.path,
+    upsertBlock(text, indexBegin, indexEnd, agentIndex(ctx, config)),
+    0o644,
+    "AGENTS.md index for agents",
+  );
+}
 
 async function planAgentDefaults(
   ctx: Context,
@@ -4932,7 +5070,7 @@ type Removal =
   | { kind: "delete"; path: string; label: string };
 
 const managedBegin =
-  /^(#|\/\/|<!--) >>> workshop (shell|profile \S+|agent guidance) >>>( -->)?$/;
+  /^(#|\/\/|<!--) >>> workshop (shell|profile \S+|agent guidance|agent index) >>>( -->)?$/;
 
 /** The text without workshop's marked blocks, and how many were removed. */
 export function stripManagedBlocks(content: string): {
@@ -4958,6 +5096,11 @@ async function planUninstall(ctx: Context, purge: boolean): Promise<Removal[]> {
     [join(codexDir, "AGENTS.md"), "Codex guidance"],
     [join(codexDir, "AGENTS.override.md"), "Codex guidance"],
   );
+  const configured = await loadConfig(ctx).catch(() => undefined);
+  blockFiles.push([
+    agentsFileSettings(ctx, configured?.config ?? defaultConfig).path,
+    "AGENTS.md index",
+  ]);
   for (const [path, label] of blockFiles) {
     const text = await readText(path);
     if (text !== undefined && stripManagedBlocks(text).removed > 0)
@@ -5321,7 +5464,7 @@ function signin(ctx: Context, json: boolean): void {
 
 export const agentNames = ["claude", "codex"] as const;
 
-function agentStatus(ctx: Context, json: boolean): void {
+async function agentStatus(ctx: Context, json: boolean): Promise<void> {
   const report = agentNames.map((name) => {
     const binary = Bun.which(name, { PATH: ctx.env.PATH ?? "" });
     return {
@@ -5334,10 +5477,34 @@ function agentStatus(ctx: Context, json: boolean): void {
     };
   });
   const running = detectedAgent(ctx.env);
+  const file = await agentsFileState(ctx, (await loadEffective(ctx)).config);
   if (json) {
-    console.log(JSON.stringify({ running, agents: report }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          running,
+          agents: report,
+          agentsFile: { path: tilde(ctx, file.path), state: file.state },
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
+  say(
+    `AGENTS.md index (${tilde(ctx, file.path)}): ${
+      {
+        disabled: "turned off",
+        absent: "not written yet (run workshop apply)",
+        ours: "written by workshop",
+        "not-ours":
+          'someone else\'s file, left alone (agentsFile.existing: "append" adds a block)',
+        damaged: "markers damaged, left alone; fix by hand",
+      }[file.state]
+    }`,
+    file.state === "ours" ? "success" : "pending",
+  );
   for (const a of report)
     say(
       a.installed
@@ -7260,6 +7427,7 @@ const machineWideKeys = [
   "toolManager",
   "tools",
   "agents",
+  "agentsFile",
   "repositories",
 ];
 

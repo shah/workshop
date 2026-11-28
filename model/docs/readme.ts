@@ -163,6 +163,15 @@ install Traefik on your system.`),
 the npm packages). \`workshop pins --online\` also asks GitHub and npm,
 anonymously, for the newest release of each and says which are behind. It
 never edits a pin; a bump needs the new release's checksums, which you review.`),
+  h(2, `Telling an agent how to operate this machine: \`~/AGENTS.md\``),
+  p(`\`workshop apply\` keeps a short \`~/AGENTS.md\` of pointers (\`workshop context
+--json\`, \`workshop commands --json\`, \`workshop mcp\`, where your settings and
+repositories are, and the documentation), so an agent that joins knows where
+to look. It writes only a marked block: text you add outside the block stays,
+and a file that already exists without the block is left alone. Change it with
+\`agentsFile: { write, path, existing }\` in your config: \`write: false\` turns
+it off, \`path\` moves it, and \`existing: "append"\` adds the block to a file
+you already have. \`workshop agent status\` says what state it is in.`),
   h(2, `Giving an agent read-only access: \`workshop mcp\``),
   p(`\`workshop mcp\` is a Model Context Protocol server over stdio. It offers
 every read-only command (\`whoami\`, \`doctor\`, \`plan\`, \`signin\`,

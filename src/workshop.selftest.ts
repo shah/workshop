@@ -294,6 +294,38 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       Array.isArray(plan2) && plan2.length === 0,
       JSON.stringify(plan2),
     );
+    // The AGENTS.md index: written when absent, our block only, never over a foreign file.
+    const agentsPath = join(home, "AGENTS.md");
+    const indexText = await readFile(agentsPath, "utf8").catch(() => "");
+    check(
+      "apply writes ~/AGENTS.md with pointers for agents",
+      indexText.includes("workshop context --json") &&
+        indexText.includes(">>> workshop agent index >>>"),
+      indexText.slice(0, 300),
+    );
+    await writeFile(agentsPath, `# Mine\n\n${indexText}\nAlso mine\n`);
+    cli(["apply", "--yes"]);
+    const kept = await readFile(agentsPath, "utf8");
+    check(
+      "apply keeps what you wrote around our block in AGENTS.md",
+      kept.startsWith("# Mine\n") && kept.endsWith("Also mine\n"),
+      kept.slice(0, 120),
+    );
+    await writeFile(agentsPath, "only mine\n");
+    const foreign = cli(["apply", "--yes"]);
+    const foreignStatus = json<{ agentsFile: { state: string } }>(
+      cli(["agent", "status", "--json"]),
+    );
+    check(
+      "apply never touches an AGENTS.md that is not ours, and agent status says so",
+      foreign.code === 0 &&
+        (await readFile(agentsPath, "utf8")) === "only mine\n" &&
+        foreignStatus?.agentsFile.state === "not-ours",
+      foreign.out + foreign.err,
+    );
+    await rm(agentsPath);
+    cli(["apply", "--yes"]);
+
     const applyJson = json<{ applied: unknown[] }>(cli(["apply", "--json"]));
     check(
       "apply --json applies nothing on re-run",
@@ -370,6 +402,55 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         (await readFile(config, "utf8")).includes("echo hello"),
       apply3.out + apply3.err,
     );
+
+    // agentsFile settings: a custom path, append to a foreign file, and off.
+    const configBefore = await readFile(config, "utf8");
+    const customPath = join(home, "notes", "agents.md");
+    await mkdir(dirname(customPath), { recursive: true });
+    await writeFile(customPath, "# my notes\n");
+    await writeFile(
+      config,
+      configBefore.replace(
+        "aliases: { hi",
+        'agentsFile: { path: "~/notes/agents.md", existing: "append" },\n  aliases: { hi',
+      ),
+    );
+    cli(["apply", "--yes"]);
+    const appended = await readFile(customPath, "utf8").catch(() => "");
+    check(
+      "agentsFile.path and existing: append add our block to your file and keep your text",
+      appended.startsWith("# my notes\n") &&
+        appended.includes("workshop context --json"),
+      appended.slice(0, 200),
+    );
+    await rm(customPath);
+    await writeFile(
+      config,
+      configBefore.replace(
+        "aliases: { hi",
+        "agentsFile: { write: false },\n  aliases: { hi",
+      ),
+    );
+    cli(["apply", "--yes"]);
+    check(
+      "agentsFile.write: false writes nothing",
+      !existsSync(customPath),
+      customPath,
+    );
+    const badConfig = await writeFile(
+      config,
+      configBefore.replace(
+        "aliases: { hi",
+        'agentsFile: { existing: "overwrite" },\n  aliases: { hi',
+      ),
+    ).then(() => cli(["config", "check"]));
+    check(
+      "agentsFile.existing rejects anything but leave or append",
+      badConfig.code !== 0,
+      badConfig.out + badConfig.err,
+    );
+    await writeFile(config, configBefore);
+    await rm(join(home, "notes"), { recursive: true, force: true });
 
     // Secrets.
     const s1 = cli(
