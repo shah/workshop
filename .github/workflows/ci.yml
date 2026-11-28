@@ -56,12 +56,22 @@ jobs:
         run: |
           export HOME="$RUNNER_TEMP/diag-home" USERPROFILE="$RUNNER_TEMP/diag-home"
           mkdir -p "$HOME"
-          w() { bun --no-env-file src/workshop.ts "$@"; }
-          echo "--- whoami piped"; w whoami --json 2>&1 | head -5; echo "exit ${PIPESTATUS[0]}"
-          echo "--- plan to a file"; w plan --json > "$RUNNER_TEMP/plan.json" 2> "$RUNNER_TEMP/plan.err"; echo "exit $?"; wc -c "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/plan.err"; head -c 600 "$RUNNER_TEMP/plan.err"
-          echo "--- plan piped to wc"; w plan --json 2>&1 | wc -c
-          echo "--- plan text piped"; w plan 2>&1 | head -5
-          echo "--- bun large output piped"; bun -e 'console.log("x".repeat(20000))' | wc -c
+          cat > "$RUNNER_TEMP/diag.ts" <<'EOF2'
+          const ws = await import(process.cwd().replaceAll("\\", "/") + "/src/workshop.ts");
+          try {
+            const ctx = ws.makeContext(process.env);
+            console.error("platform", ctx.platform, "home", ctx.home);
+            const effective = await ws.loadEffective(ctx);
+            console.error("effective ok");
+            const steps = await ws.plan(ctx, { effective });
+            console.error("steps", steps.length, steps.slice(0, 3).map((s) => s.kind + " " + s.label));
+          } catch (error) {
+            console.error("ERROR", error);
+          }
+          EOF2
+          bun --no-env-file "$RUNNER_TEMP/diag.ts" 2>&1 | head -30
+          echo "--- real command, stdout and stderr to files"
+          bun --no-env-file src/workshop.ts plan > "$RUNNER_TEMP/o.txt" 2> "$RUNNER_TEMP/e.txt"; echo "exit $?"; wc -c "$RUNNER_TEMP/o.txt" "$RUNNER_TEMP/e.txt"
       - name: Self-test (plan, apply and every command, twice)
         run: bun run test
         shell: bash
