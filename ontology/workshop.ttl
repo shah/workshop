@@ -53,7 +53,6 @@ ws:dependsOn a rdf:Property .
 ws:usesPath a rdf:Property .
 ws:hasCommand a rdf:Property .
 ws:minimumVersion a rdf:Property .
-ws:pinsBun a rdf:Property .
 ws:selectorKind a rdf:Property .
 ws:providesGroup a rdf:Property .
 ws:pinnedVersion a rdf:Property .
@@ -124,7 +123,6 @@ ws:workshop a ws:Toolkit ;
     ws:hasProfile ws:profile-30-windows ;
     ws:hasProfile ws:profile-30-wsl ;
     ws:hasProfile ws:profile-omarchy-workstation ;
-    ws:installs ws:bin-oh-my-posh ;
     ws:installs ws:bin-mise ;
     ws:toolManager ws:bin-mise ;
     ws:defaultTool "bun" ;
@@ -220,11 +218,9 @@ ws:bun a ws:Runtime ;
 
 ws:bootstrap-sh a ws:BootstrapScript ;
     ws:path "install/bootstrap.sh" ;
-    ws:pinsBun "1.4.4" ;
     ws:idempotent true .
 ws:bootstrap-ps1 a ws:BootstrapScript ;
     ws:path "install/bootstrap.ps1" ;
-    ws:pinsBun "1.4.4" ;
     ws:idempotent true .
 
 ws:theme-omp a ws:Theme ;
@@ -382,7 +378,7 @@ ws:cmd-signin a ws:Command ;
 ws:cmd-pins a ws:Command ;
     ws:name "pins" ;
     ws:effect "query" ;
-    rdfs:comment "List the pinned versions (Bun, Oh My Posh, mise, npm packages) and, with --online, which have a newer release. Anonymous lookups; never edits a pin." .
+    rdfs:comment "List the pinned versions (mise and the npm packages) and, with --online, which have a newer release. Anonymous lookups; never edits a pin." .
 ws:cmd-mcp a ws:Command ;
     ws:name "mcp" ;
     ws:effect "emit" ;
@@ -566,10 +562,6 @@ ws:profile-omarchy-workstation a ws:Profile ;
     ws:selectorKind ws:selector-all ;
     rdfs:comment "On an Omarchy machine with the Hyprland Lua configuration: an workshop entry in the Omarchy menu, a key binding that opens it, and Gmail, WhatsApp and Discord web apps." .
 
-ws:bin-oh-my-posh a ws:PinnedBinary ;
-    ws:name "oh-my-posh" ;
-    ws:pinnedVersion "33.4.1" ;
-    rdfs:comment "Installed under $XDG_DATA_HOME/workshop/bin only when no oh-my-posh is on PATH and the prompt allows it." .
 ws:bin-mise a ws:PinnedBinary ;
     ws:name "mise" ;
     ws:pinnedVersion "2026.11.14" ;

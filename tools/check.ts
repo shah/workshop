@@ -19,7 +19,7 @@ import { pages } from "../model/docs/index.ts";
 import { guides } from "../model/guides/index.ts";
 import { shippedProfiles } from "../model/guide.ts";
 import { buildOntology, dangling, shippedProfileFiles } from "./ontology.ts";
-import { bunPin, miseRelease } from "../src/workshop.ts";
+import { miseRelease } from "../src/workshop.ts";
 
 const root = resolve(import.meta.dir, "..");
 const problems: string[] = [];
@@ -110,18 +110,12 @@ console.log(
   `ok   ${entities.length} ontology entities, ${onDisk.length} profiles, ${Object.keys(guides).length} guides`,
 );
 
-// 6. The bootstraps pin the same Bun and the same mise, and match the constants.
+// 6. The bootstraps pin the same mise, and match the constants.
 const sh = readFileSync(join(root, "install", "bootstrap.sh"), "utf8");
 const ps1 = readFileSync(join(root, "install", "bootstrap.ps1"), "utf8");
 const pinChecks: Array<
   [string, string | undefined, string | undefined, string]
 > = [
-  [
-    "Bun",
-    /^BUN_VERSION=(\S+)$/m.exec(sh)?.[1],
-    /\$BunVersion = '([^']+)'/.exec(ps1)?.[1],
-    bunPin.version,
-  ],
   [
     "mise",
     /^MISE_VERSION=(\S+)$/m.exec(sh)?.[1],
@@ -146,7 +140,7 @@ if (sums.length !== 8) {
   console.error(`FAIL ${message}`);
 }
 console.log(
-  `ok   bootstraps pin mise ${miseRelease.version} (${sums.length} checksums) and Bun ${bunPin.version}`,
+  `ok   bootstraps pin mise ${miseRelease.version} (${sums.length} checksums) (Bun and Oh My Posh follow latest)`,
 );
 
 // 7. Requirement ids are unique.

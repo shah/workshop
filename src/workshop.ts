@@ -241,17 +241,13 @@ type Covers<T extends readonly string[], U extends string> = [
   : ["missing", Exclude<U, T[number]>];
 
 export const cliVersion = "0.11.1";
-/** The Bun release the bootstraps install; `tools/check.ts` checks it matches BUN_VERSION in both. */
-export const bunPin = { version: "1.4.4" } as const;
 export const minimumBun = "1.4.0";
-/** The Oh My Posh release mise installs; the version is pinned, mise does the download. */
-export const ohMyPosh = { version: "33.4.1" } as const;
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
 /** Developer tools every machine gets from mise, by mise registry name. */
 export const defaultTools = {
-  bun: bunPin.version,
-  "oh-my-posh": ohMyPosh.version,
+  bun: "latest",
+  "oh-my-posh": "latest",
   gh: "latest",
   ripgrep: "latest",
   fd: "latest",
@@ -5043,23 +5039,6 @@ export function signIns(ctx: Context): SignIn[] {
 }
 
 const pinList = (): Pin[] => [
-  {
-    name: "bun",
-    version: bunPin.version,
-    source: { kind: "github", repo: "oven-sh/bun", tagPrefix: "bun-v" },
-    checksums:
-      "mise installs it; `bunPin` in src/workshop.ts and BUN_VERSION in the bootstraps",
-  },
-  {
-    name: "oh-my-posh",
-    version: ohMyPosh.version,
-    source: {
-      kind: "github",
-      repo: "JanDeDobbeleer/oh-my-posh",
-      tagPrefix: "v",
-    },
-    checksums: "mise installs it; `ohMyPosh` in src/workshop.ts",
-  },
   {
     name: "mise",
     version: miseRelease.version,

@@ -6,7 +6,7 @@
  * each profile is loaded and described by its own `about`, `selector` and
  * `commands` exports. `toTurtle` prints the result as `ontology/workshop.ttl`.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as ws from "../src/workshop.ts";
 import {
@@ -90,7 +90,6 @@ export const properties = [
   "usesPath",
   "hasCommand",
   "minimumVersion",
-  "pinsBun",
   "selectorKind",
   "providesGroup",
   "pinnedVersion",
@@ -222,27 +221,23 @@ export async function buildOntology(root: string): Promise<Entity[]> {
     b.note(e, pathText[name] ?? null);
     return e;
   });
-  const binaries = [
-    { name: "oh-my-posh", version: ws.ohMyPosh.version },
-    { name: "mise", version: ws.miseRelease.version },
-  ].map(({ name, version }) => {
-    const e = entry("PinnedBinary", `bin-${name}`, name);
-    b.add(e, "pinnedVersion", text(version));
-    b.note(e, binaryText[name] ?? null);
-    return e;
-  });
+  const binaries = [{ name: "mise", version: ws.miseRelease.version }].map(
+    ({ name, version }) => {
+      const e = entry("PinnedBinary", `bin-${name}`, name);
+      b.add(e, "pinnedVersion", text(version));
+      b.note(e, binaryText[name] ?? null);
+      return e;
+    },
+  );
 
   const bun = b.entity("bun", "Runtime");
   b.add(bun, "minimumVersion", text(ws.minimumBun));
-  const shSource = readFileSync(join(root, "install", "bootstrap.sh"), "utf8");
-  const bunPin = /^BUN_VERSION=(\S+)$/m.exec(shSource)?.[1] ?? "unknown";
   const scripts = [
     { id: "bootstrap-sh", path: "install/bootstrap.sh" },
     { id: "bootstrap-ps1", path: "install/bootstrap.ps1" },
   ].map(({ id, path }) => {
     const e = b.entity(id, "BootstrapScript");
     b.add(e, "path", text(path));
-    b.add(e, "pinsBun", text(bunPin));
     b.add(e, "idempotent", flag(true));
     return e;
   });

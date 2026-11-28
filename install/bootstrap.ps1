@@ -4,7 +4,7 @@
 #   .\install\bootstrap.ps1             # from a checkout of github.com/shah/workshop
 #
 # Safe to re-run. It needs git (it stops with the winget command when git is
-# missing), makes sure Bun 1.4+ is present (mise installs the pinned Bun; mise
+# missing), makes sure Bun 1.4+ is present (mise installs the latest Bun; mise
 # itself is the one pinned download, checked by SHA-256 and kept under
 # ~\.local\share\workshop\bin, no admin rights), adds ~\.local\bin to your user
 # PATH once, clones shah/workshop to
@@ -21,7 +21,6 @@
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
 
-  $BunVersion = '1.4.4'
   $Owner = 'shah'; $Repo = 'workshop'; $Directory = 'src'
   $MiseVersion = '2026.11.14'
   # Pinned checksums from the mise v2026.11.14 release SHASUMS256.txt (the official zip, which carries mise-shim.exe).
@@ -93,15 +92,15 @@
     return $MiseExe
   }
 
-  # Returns the command words that run Bun 1.4+: one already on PATH, else the pinned Bun through mise.
+  # Returns the command words that run Bun 1.4+: one already on PATH, else the latest Bun through mise.
   function Get-BunCommand {
     $found = Get-Command bun -ErrorAction SilentlyContinue
     if ($found -and (Test-BunVersion $found.Source)) { return @($found.Source) }
     $mise = Install-Mise
-    Say "installing Bun $BunVersion with mise"
-    & $mise install "bun@$BunVersion"
-    if ($LASTEXITCODE -ne 0) { throw "mise could not install Bun $BunVersion." }
-    return @($mise, 'exec', "bun@$BunVersion", '--', 'bun')
+    Say "installing the latest Bun with mise"
+    & $mise install bun@latest
+    if ($LASTEXITCODE -ne 0) { throw "mise could not install Bun." }
+    return @($mise, 'exec', 'bun@latest', '--', 'bun')
   }
 
   function Add-UserPath([string]$Directory) {

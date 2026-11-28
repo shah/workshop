@@ -70,7 +70,7 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   "ux fonts install": "Show, or with --run do, oh-my-posh font install Meslo.",
   update:
     "Fetch the install checkout, preview the plan from a temporary worktree, fast-forward it, then apply from it.",
-  pins: "List the pinned versions (Bun, Oh My Posh, mise, npm packages) and, with --online, which have a newer release. Anonymous lookups; never edits a pin.",
+  pins: "List the pinned versions (mise and the npm packages) and, with --online, which have a newer release. Anonymous lookups; never edits a pin.",
   mcp: "Serve every read-only command (query, no required arguments) as MCP tools over stdio for agents. Each tool takes no arguments, so a client cannot steer what runs.",
   signin:
     "Who is signed in (GitHub, Codex, Claude, ssh-agent) and the command to sign in. Never sees a secret.",
@@ -166,8 +166,6 @@ export const privateOnlySelectors: readonly SelectorKindName[] = [
 ];
 
 export const binaryText: Readonly<Record<string, string | null>> = {
-  "oh-my-posh":
-    "Installed under $XDG_DATA_HOME/workshop/bin only when no oh-my-posh is on PATH and the prompt allows it.",
   mise: "Developer tool manager, on by default (toolManager: none turns it off). Installed under $XDG_DATA_HOME/workshop/bin only when no mise is on PATH.",
 };
 

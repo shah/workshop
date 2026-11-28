@@ -59,10 +59,10 @@ only unset keys in other tools' settings.`,
 \`workshop shell\`, guarded so it never overrides what the user already has.`,
     `Detect and advise; never install system packages or use \`sudo\`. Advice
 names the distribution and gives its exact command (and \`su -c\` when there
-is no \`sudo\`), never "use your package manager". The only binaries workshop
-installs itself are pinned releases verified by SHA-256 into the user's
-account: Bun (bootstraps), Oh My Posh and mise (\`apply\`, \`download\` steps).
-Bumping either means new checksums from the release; the ontology follows
+is no \`sudo\`), never "use your package manager". The only binary workshop
+installs itself is mise, a pinned release verified by SHA-256 into the user's
+account (bootstraps); mise installs everything else, Bun and Oh My Posh at
+latest. Bumping mise means new checksums from the release; the ontology follows
 from the code.`,
     `\`src/profile.d/*.ts\` holds environment setups only. Each file exports
 a typed \`selector\` and \`config\` and/or \`hooks\`, and optionally \`commands\`
@@ -80,8 +80,9 @@ never fail a shell.`,
 \`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\`; never touch the user's
 \`config.toml\`. The \`tools\` step (\`mise install\`) runs last. Bumping
 \`miseRelease\` needs every target's SHA-256 from the release's
-\`SHASUMS256.txt\`. The self-test uses a stub
-\`mise\`, so the first real run on a machine is the true test of installs.`,
+\`SHASUMS256.txt\`. Never stub mise: the self-test runs the real one (it needs
+network, and a GitHub token in CI) with one shared \`MISE_DATA_DIR\`, so each
+tool downloads once per run. Bun and Oh My Posh track \`latest\`.`,
     `The \`workshop ssh\` commands never run \`sshd\` changes: \`harden\` only prints.`,
     `A directory's \`mise.toml\` is mise's: \`workshop profile allow\` only runs
 \`mise trust\`, and only for a person, with NO limits on purpose (the owner's

@@ -61,8 +61,8 @@ profile.d (proposed by Claude, not objected to).`,
   ),
   h(3, "Session 2026-11-27 (first acceptance run on Debian 13)"),
   ul(
-    `Q: The prompt didn't change after install. → A: workshop installs a pinned,
-Oh My Posh into the user's account through mise when none is on PATH.`,
+    `Q: The prompt didn't change after install. → A: workshop installs Oh My
+Posh (latest) into the user's account through mise when none is on PATH.`,
     `Q: shah/workshop should be in \`~/workspaces\`. → A: It is a built-in registry
 entry, and the bootstraps clone it there.`,
     `Q: Doctor and updates? → A: Run \`workshop doctor\` the first time workshop runs
@@ -174,8 +174,8 @@ changed only inside one marked block or by adding keys that are unset.`),
   fr("FR-007", `The Workshop MUST run on Linux (any distribution), WSL,
 macOS and Windows 11+, with Bun 1.4 or newer.`),
   fr("FR-008", `The bootstraps MUST install only mise from a pinned release whose
-SHA-256 they verify, into the user's account, and MUST get Bun (a pinned
-version) from that mise when no Bun 1.4 or newer is on PATH.`),
+SHA-256 they verify, into the user's account, and MUST get the latest Bun
+from that mise when no Bun 1.4 or newer is on PATH.`),
   fr("FR-009", `Paths MUST follow the XDG Base Directory spec on every OS,
 including macOS and Windows, ignoring relative \`XDG_*\` values.`),
   h(3, "Shell emit"),
@@ -236,7 +236,8 @@ advise about extensions.`),
 that directory whose remote branch is gone (or merged, with \`--merged\`),
 previewing unless \`--yes\`.`),
   fr("FR-049", `CI MUST run the format check, the self-test and the ontology
-check on Linux, macOS and Windows.`),
+check on Linux, macOS and Windows, and the self-test MUST use the real mise,
+never a stand-in.`),
   fr("FR-050", `A repository or private profile MAY export \`commands\`: a
 command group (a root command name that is not a core command, a summary,
 the effect of every leaf command, and \`activatesWhen\` and optional \`advice\`
@@ -364,8 +365,8 @@ the active commands whose effect is \`query\`, that take \`--json\`, and that
 have no required argument. Every tool MUST take no arguments, so a client
 cannot choose what runs, MUST run \`workshop <command> --json\`, and MUST be
 announced read-only. A command that changes anything MUST NOT be a tool.`),
-  fr("FR-092", `\`workshop pins\` MUST list every pinned version (Bun, Oh My
-Posh, mise, and the npm dependencies) and, with \`--online\`, look up the
+  fr("FR-092", `\`workshop pins\` MUST list every pinned version (mise and the
+npm dependencies; Bun and Oh My Posh follow latest and have no pin) and, with \`--online\`, look up the
 newest release of each anonymously (no credential is sent) and say which are
 behind. It MUST NOT edit a pin: bumping needs the new release's checksums,
 which the owner reviews. A lookup that fails MUST be reported per pin, not
@@ -460,7 +461,7 @@ Its child gets a minimal environment plus the variables it lists.`),
 \`plan --explain\` MUST show matches and overrides; \`plan --as\` MUST plan
 for given facts without reading this machine.`),
   h(3, "First run on a machine"),
-  fr("FR-023", `Oh My Posh MUST be in the mise tool list at a pinned version, so
+  fr("FR-023", `Oh My Posh MUST be in the mise tool list at \`latest\`, so
 \`apply\` installs it through mise without \`sudo\`, unless the config sets
 \`tools: { "oh-my-posh": false }\`.`),
   fr("FR-024", `This repository MUST be a built-in registry entry, and the
@@ -536,8 +537,8 @@ the mise config files that apply here and whether mise trusts them.`),
   fr("FR-017", `\`ontology/workshop.ttl\` MUST state the Workshop's version,
 commands and their effects, platforms, shells, step kinds,
 selector and hook kinds, repository profiles, package managers, pinned
-dependencies and binaries, XDG paths, update-check interval and pinned Bun
-version. It MUST be generated from the code (\`tools/ontology.ts\`), and
+dependencies and the pinned mise, XDG paths, update-check interval and
+minimum Bun version. It MUST be generated from the code (\`tools/ontology.ts\`), and
 \`bun run check\` MUST fail when the file on disk is stale.`),
   h(2, "Key entities"),
   ul(
@@ -597,7 +598,7 @@ in their own private repositories.`,
       ["FR-017", "Shahid N. Shah, direct statement, 2026-11-27 (add an ontology to this repository)"],
       ["FR-018, FR-019, FR-021", "Shahid N. Shah, direct statement, 2026-11-27 (profile.d, type-safe merge, command hooks with env passthrough)"],
       ["FR-020, FR-022", "Shahid N. Shah, direct statement, 2026-11-27 (environment selectors first, fingerprint when needed, hostnames allowed); private-only rule proposed by Claude"],
-      ["FR-023", `Shahid N. Shah, decision, 2026-11-27 ("Yes, pinned and checksummed")`],
+      ["FR-023", `Shahid N. Shah, decision, 2026-11-27 ("Yes, pinned and checksummed"; later superseded: Bun and Oh My Posh track latest, 2026-11-28)`],
       ["FR-069", `Shahid N. Shah, direct statement, 2026-11-27 (use zoxide; do not override \`cd\`; add \`cdz\`)`],
       ["FR-070 to FR-072", `Shahid N. Shah, direct statement, 2026-11-27 (a fish-like \`cd\` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")`],
       ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],

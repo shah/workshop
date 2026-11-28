@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: latest
       - name: Install Traefik (checksum from the release)
         run: |
           base="https://github.com/traefik/traefik/releases/download/v${TRAEFIK_VERSION}"
@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: latest
       - name: Install Caddy (checksum from the release)
         run: |
           base="https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}"
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: latest
       - name: Install nginx
         run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light && sudo systemctl stop nginx || true
       - run: bun tools/e2e/real.ts nginx

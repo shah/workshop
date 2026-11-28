@@ -48,7 +48,7 @@ when you have no `sudo`, `winget install --id Git.Git -e` on Windows,
 
 1. Uses Bun 1.4 or newer if you have it. Otherwise it downloads the pinned
    mise 2026.11.14 release for your OS and CPU, checks its SHA-256, installs it
-   under `$XDG_DATA_HOME/workshop/bin/`, and has mise install Bun 1.4.4.
+   under `$XDG_DATA_HOME/workshop/bin/`, and has mise install the latest Bun.
 2. Clones shah/workshop to `$WORKSPACES_HOME/github.com/shah/workshop` (`~/Work` on
    Omarchy, else `~/workspaces`), or fast-forwards it when it is clean and
    on `main`. `$WORKSHOP_REF` checks out a branch, tag or commit instead. It
@@ -65,18 +65,18 @@ mise installs everything else (Bun, Oh My Posh, your tools) into your account.
 
 ## What `apply` sets up
 
-| What                                                     | Where                                                                                                                                                                                                                                           |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The CLI and its launcher                                 | `$XDG_DATA_HOME/workshop/`, `~/.local/bin/workshop` (plus `workshop.cmd` on Windows)                                                                                                                                                            |
-| Private typed config (mode 0600, never in Git)           | `$XDG_CONFIG_HOME/workshop/workshop.conf.ts` and its generated `workshop.auto.d.ts`                                                                                                                                                             |
-| Oh My Posh theme                                         | `$XDG_DATA_HOME/workshop/workshop.omp.json`, from [`src/workshop.omp.json`](src/workshop.omp.json) (the coach theme, unmodified)                                                                                                                |
-| Your developer tools, Bun and Oh My Posh 33.4.1 (pinned) | `$XDG_CONFIG_HOME/mise/conf.d/workshop.toml`, installed by `mise install` as the last step (mise 2026.11.14 itself comes from the bootstrap, `$XDG_DATA_HOME/workshop/bin/mise`, SHA-256 checked; see [Developer tools](#developer-tools-mise)) |
-| Profiles from this repository                            | `$XDG_DATA_HOME/workshop/profile.d/`, from [`src/profile.d/`](src/profile.d/)                                                                                                                                                                   |
-| Install receipt, lock and `state.json`                   | `$XDG_STATE_HOME/workshop/`                                                                                                                                                                                                                     |
-| Bootstrap download cache                                 | `$XDG_CACHE_HOME/workshop/`                                                                                                                                                                                                                     |
-| Workspaces root and this repository's checkout           | `$WORKSPACES_HOME`, default `~/workspaces` (`~/Work` on Omarchy); `workshop git clone shah`                                                                                                                                                     |
-| One marked startup block per shell                       | `~/.bashrc`, `${ZDOTDIR:-~}/.zshrc`, your PowerShell profile, and `$XDG_CONFIG_HOME/fish/conf.d/workshop.fish`                                                                                                                                  |
-| Claude Code and Codex user defaults                      | Fills only unset keys in `~/.claude/settings.json` and `~/.codex/config.toml`, plus a short guidance block                                                                                                                                      |
+| What                                                                             | Where                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The CLI and its launcher                                                         | `$XDG_DATA_HOME/workshop/`, `~/.local/bin/workshop` (plus `workshop.cmd` on Windows)                                                                                                                                                            |
+| Private typed config (mode 0600, never in Git)                                   | `$XDG_CONFIG_HOME/workshop/workshop.conf.ts` and its generated `workshop.auto.d.ts`                                                                                                                                                             |
+| Oh My Posh theme                                                                 | `$XDG_DATA_HOME/workshop/workshop.omp.json`, from [`src/workshop.omp.json`](src/workshop.omp.json) (the coach theme, unmodified)                                                                                                                |
+| Your developer tools, Bun and Oh My Posh included (all track the latest release) | `$XDG_CONFIG_HOME/mise/conf.d/workshop.toml`, installed by `mise install` as the last step (mise 2026.11.14 itself comes from the bootstrap, `$XDG_DATA_HOME/workshop/bin/mise`, SHA-256 checked; see [Developer tools](#developer-tools-mise)) |
+| Profiles from this repository                                                    | `$XDG_DATA_HOME/workshop/profile.d/`, from [`src/profile.d/`](src/profile.d/)                                                                                                                                                                   |
+| Install receipt, lock and `state.json`                                           | `$XDG_STATE_HOME/workshop/`                                                                                                                                                                                                                     |
+| Bootstrap download cache                                                         | `$XDG_CACHE_HOME/workshop/`                                                                                                                                                                                                                     |
+| Workspaces root and this repository's checkout                                   | `$WORKSPACES_HOME`, default `~/workspaces` (`~/Work` on Omarchy); `workshop git clone shah`                                                                                                                                                     |
+| One marked startup block per shell                                               | `~/.bashrc`, `${ZDOTDIR:-~}/.zshrc`, your PowerShell profile, and `$XDG_CONFIG_HOME/fish/conf.d/workshop.fish`                                                                                                                                  |
+| Claude Code and Codex user defaults                                              | Fills only unset keys in `~/.claude/settings.json` and `~/.codex/config.toml`, plus a short guidance block                                                                                                                                      |
 
 Paths follow the XDG Base Directory spec strictly, on every OS including
 macOS and Windows: an unset or relative `XDG_*` variable falls back to
@@ -91,7 +91,7 @@ installs mise; `apply` writes the tool list to
 `$XDG_CONFIG_HOME/mise/conf.d/workshop.toml` (your own `config.toml` wins), and
 runs `mise install`. It fails loudly if a tool is still missing.
 
-Default tools: Bun and Oh My Posh (pinned), `gh`, `ripgrep`, `fd`, `bat`, `fzf`, `eza`, `zoxide` and
+Default tools, all at the latest release: Bun, Oh My Posh, `gh`, `ripgrep`, `fd`, `bat`, `fzf`, `eza`, `zoxide` and
 `atuin`. `workshop shell` activates mise, so a project's own `mise.toml` just
 works. Change the list in your private config:
 
@@ -194,8 +194,8 @@ result. Its full README is the comment at the top of the file.
 
 ## Knowing what is pinned: `workshop pins`
 
-`workshop pins` lists the pinned versions (Bun, Oh My Posh, mise and
-the npm packages). `workshop pins --online` also asks GitHub and npm,
+`workshop pins` lists the pinned versions (mise and the npm packages;
+Bun and the other tools follow latest, so they have no pin). `workshop pins --online` also asks GitHub and npm,
 anonymously, for the newest release of each and says which are behind. It
 never edits a pin; a bump needs the new release's checksums, which you review.
 
@@ -581,9 +581,13 @@ lines. Over SSH it fills the server's Machine settings instead (no terminal
 font: the VS Code on your own computer draws that, so run it there too). The
 command exists where VS Code does (`code` on PATH or a VS Code terminal).
 
-**CI.** `.github/workflows/workshop.yml` runs the format check, the
-self-test and the ontology check on Linux, macOS and Windows. The Windows job
-reports but doesn't block until it has passed once.
+**CI.** `.github/workflows/ci.yml` runs the format check, the typing
+rules, the generated-file check and the self-test (against the real mise, never
+a stand-in) on Linux x64 and arm, macOS Apple silicon and Intel, Windows x64
+and arm, and in Debian 13, Ubuntu 24.04 and Fedora containers. `mise-real.yml`
+bootstraps from nothing on those plus Alpine, and `real.yml` runs real
+Traefik, Caddy and nginx against `proxier`. Windows on arm reports but doesn't
+block, because Bun there is slow.
 
 ## Removing workshop
 

@@ -5,7 +5,7 @@
 #   sh install/bootstrap.sh              # from a checkout of github.com/shah/workshop
 #
 # Safe to re-run. It needs git (it stops with the install command when git
-# is missing), makes sure Bun 1.4+ is present (mise installs the pinned Bun;
+# is missing), makes sure Bun 1.4+ is present (mise installs the latest Bun;
 # mise itself is the one pinned download, checked by SHA-256 and kept under
 # ~/.local/share/workshop/bin, no sudo), clones shah/workshop to
 # $WORKSPACES_HOME/github.com/shah/workshop (or fast-forwards it), and runs
@@ -14,7 +14,6 @@
 # than main. Arguments are passed to `workshop apply`.
 set -eu
 
-BUN_VERSION=1.4.4
 MISE_VERSION=2026.11.14
 OWNER=shah
 REPO=workshop
@@ -135,7 +134,7 @@ ensure_mise() { # -> sets MISE
   mv -f "$MISE.part" "$MISE"
 }
 
-# Sets RUN_BUN to the words that run Bun 1.4+: one already on PATH, else the pinned Bun through mise.
+# Sets RUN_BUN to the words that run Bun 1.4+: one already on PATH, else the latest Bun through mise.
 ensure_bun() {
   candidate=$(command -v bun 2>/dev/null || true)
   if [ -n "$candidate" ] && version_ok "$("$candidate" --version 2>/dev/null || true)"; then
@@ -143,11 +142,11 @@ ensure_bun() {
     return 0
   fi
   ensure_mise
-  say "installing Bun $BUN_VERSION with mise"
+  say "installing the latest Bun with mise"
   hint=
   [ -f /etc/alpine-release ] && hint=" (on Alpine, first: apk add libstdc++ libgcc)"
-  "$MISE" install "bun@$BUN_VERSION" >&2 || die "mise could not install Bun $BUN_VERSION$hint"
-  RUN_BUN="$MISE exec bun@$BUN_VERSION -- bun"
+  "$MISE" install bun@latest >&2 || die "mise could not install Bun$hint"
+  RUN_BUN="$MISE exec bun@latest -- bun"
 }
 
 workspaces_root() { # $WORKSPACES_HOME, else ~/Work on Omarchy, else ~/workspaces

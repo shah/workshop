@@ -22,89 +22,6 @@ import { delimiter, dirname, join } from "node:path";
 type Result = { code: number; out: string; err: string };
 type Options = { script: string; remote?: string };
 
-/** A stand-in for mise: records installs under $HOME/.mise-stub and fakes shims. */
-const miseStub = String.raw`#!/bin/sh
-state=@{MISE_STUB_STATE:-$HOME/.mise-stub}
-data=@{XDG_DATA_HOME:-$HOME/.local/share}/mise
-conf=@{XDG_CONFIG_HOME:-$HOME/.config}/mise/conf.d
-mkdir -p "$state"
-case "$1" in
-  --version) echo "2026.11.14 stub" ;;
-  ls)
-    printf '{'
-    sep=
-    if [ -f "$state/installed" ]; then
-      while read -r name; do
-        printf '%s"%s":[{"version":"1.0.0","installed":true,"active":true}]' "$sep" "$name"
-        sep=,
-      done < "$state/installed"
-    fi
-    printf '}\n'
-    ;;
-  install)
-    mkdir -p "$data/shims"
-    for f in "$conf"/*.toml; do
-      [ -f "$f" ] || continue
-      sed -n 's/^"\([^"]*\)" = .*/\1/p' "$f"
-    done | while read -r name; do
-      grep -qx "$name" "$state/installed" 2>/dev/null || echo "$name" >> "$state/installed"
-      bin=$name; [ "$name" = ripgrep ] && bin=rg
-      [ "$name" = bun ] && continue # the real Bun runs the tests
-      cat > "$data/shims/$bin" <<'SHIM'
-#!/bin/sh
-if [ "__BIN__" = zoxide ]; then
-  db="$(dirname "$0")/../zoxide.db"
-  case "$1" in
-    add) echo "$2" >> "$db"; exit 0 ;;
-    query) if [ "$2" = --list ]; then cat "$db" 2>/dev/null; exit 0; fi; exit 1 ;;
-    init) echo ":"; exit 0 ;;
-  esac
-fi
-echo "__BIN__ 1.2.3"
-SHIM
-      sed "s/__BIN__/$bin/" "$data/shims/$bin" > "$data/shims/$bin.tmp" && mv "$data/shims/$bin.tmp" "$data/shims/$bin"
-      chmod +x "$data/shims/$bin"
-      # Windows runs a shim through a .cmd of the same name (sh comes from Git).
-      if [ "@{OS:-}" = Windows_NT ]; then
-        printf '@sh "%%~dp0%s" %%*\r\n' "$bin" > "$data/shims/$bin.cmd"
-      fi
-      echo "stub: installed $name" >&2
-    done
-    ;;
-  exec)
-    # Stands in for sops and age: "encrypts" by tagging, so the flow can be tested.
-    shift
-    while [ "$1" != "--" ]; do shift; done
-    shift
-    case "$1" in
-      age-keygen)
-        if [ "$2" = "-o" ]; then printf '# public key: age1stubkey\nAGE-SECRET-KEY-STUB\n' > "$3"; else echo age1stubkey; fi
-        ;;
-      sops)
-        case "$2" in
-          decrypt) eval "last=\${$#}"; sed -e 's/"sops":.*//' "$last" ;;
-          encrypt) cat; ;;
-        esac
-        ;;
-    esac
-    ;;
-  trust)
-    echo "$*" >> "$state/trust.log"
-    ;;
-  config)
-    echo "stub config $*"
-    ;;
-  activate)
-    case "$2" in
-      fish) echo "set -gx MISE_SHELL fish; set -gx MISE_STUB_ACTIVE 1; set -gx PATH $data/shims \$PATH" ;;
-      pwsh) wd=$(cygpath -w "$data/shims" 2>/dev/null || echo "$data/shims"); echo "\$env:MISE_SHELL='pwsh'; \$env:MISE_STUB_ACTIVE='1'; \$env:PATH='$wd' + [IO.Path]::PathSeparator + \$env:PATH" ;;
-      *) echo "export MISE_SHELL=$2 MISE_STUB_ACTIVE=1; export PATH=$data/shims:\$PATH" ;;
-    esac
-    ;;
-  *) echo "stub mise: unsupported: $*" >&2; exit 2 ;;
-esac
-`.replaceAll("@{", "$" + "{");
-
 /** A valid ed25519 public key line, made in-process (no ssh-keygen needed). */
 function publicKeyLine(comment: string): string {
   const { publicKey } = generateKeyPairSync("ed25519");
@@ -159,6 +76,47 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       process.env["PATH"] =
         `${pathOf(process.env)}${delimiter}${dirname(gitSh)}`;
   }
+  /** The real mise: on PATH, else where the bootstrap puts it. */
+  const miseName = process.platform === "win32" ? "mise.exe" : "mise";
+  const realMise =
+    Bun.which("mise") ??
+    join(
+      process.env["XDG_DATA_HOME"] ??
+        join(
+          process.env["HOME"] ?? process.env["USERPROFILE"] ?? "",
+          ".local",
+          "share",
+        ),
+      "workshop",
+      "bin",
+      miseName,
+    );
+  if (!existsSync(realMise)) {
+    console.error(
+      "The self-test needs the real mise (it is never stubbed). Run the bootstrap, or install mise from https://mise.jdx.dev.",
+    );
+    return 1;
+  }
+  const githubToken =
+    process.env["MISE_GITHUB_TOKEN"] ??
+    process.env["GITHUB_TOKEN"] ??
+    process.env["GH_TOKEN"];
+  const shimDir = join(root, "mise-data", "shims");
+  /** A mise shim exists under any of the names Windows gives it. */
+  const hasShim = (name: string): boolean =>
+    [name, `${name}.exe`, `${name}.cmd`].some((f) =>
+      existsSync(join(shimDir, f)),
+    );
+  /** Whether real mise trusts the mise.toml in a directory, as that HOME sees it. */
+  const isTrusted = (dir: string, e: Record<string, string>): boolean => {
+    const r = Bun.spawnSync([realMise, "trust", "--show"], {
+      cwd: dir,
+      env: e,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return /:\s*trusted\s*$/m.test(r.stdout.toString());
+  };
   const baseEnv = (home: string): Record<string, string> => {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
@@ -174,10 +132,11 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     }
     return {
       ...env,
-      // A stand-in mise first on PATH: real installs need the GitHub API,
-      // which a test must not depend on. Its state lives under each HOME.
+      // The real mise, always: it is the core, so nothing stands in for it.
+      // Every temporary HOME shares one mise data directory, so each tool
+      // is downloaded once per run; trust and config stay under each HOME.
       PATH: [
-        join(root, "stub"),
+        dirname(realMise),
         pathOf(process.env),
         ...(process.platform === "win32" && gitShell() !== undefined
           ? [dirname(gitShell() ?? "")]
@@ -193,6 +152,8 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       // One download cache for every temporary HOME, so the pinned Oh My
       // Posh build is fetched (and checksum-verified) at most once per run.
       XDG_CACHE_HOME: join(root, "cache"),
+      MISE_DATA_DIR: join(root, "mise-data"),
+      ...(githubToken === undefined ? {} : { MISE_GITHUB_TOKEN: githubToken }),
       // Shell greetings (doctor, update check) are tested on their own below.
       WORKSHOP_GREET: "0",
     };
@@ -201,19 +162,6 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     join(root, "gitconfig"),
     "[user]\n\tname = workshop test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n",
   );
-
-  await mkdir(join(root, "stub"), { recursive: true });
-  await writeFile(join(root, "stub", "mise"), miseStub, { mode: 0o755 });
-  await chmod(join(root, "stub", "mise"), 0o755);
-  if (process.platform === "win32") {
-    // Windows finds mise.cmd, not an extensionless script: run it with Git's sh.
-    const sh = gitShell();
-    if (sh !== undefined)
-      await writeFile(
-        join(root, "stub", "mise.cmd"),
-        `@"${sh}" "%~dp0mise" %*\r\n`,
-      );
-  }
 
   const home = join(root, "home");
   await mkdir(home, { recursive: true });
@@ -319,9 +267,9 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         "utf8",
       ).catch(() => "");
       check(
-        "the mise tool list pins Bun and Oh My Posh",
-        list.includes(`"bun" = "${mod.bunPin.version}"`) &&
-          list.includes(`"oh-my-posh" = "${mod.ohMyPosh.version}"`),
+        "the mise tool list tracks the latest Bun and Oh My Posh",
+        list.includes('"bun" = "latest"') &&
+          list.includes('"oh-my-posh" = "latest"'),
         list,
       );
     }
@@ -613,23 +561,23 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       bash: [
         "bash",
         "-ic",
-        `echo "MKCD=$(type -t mkcd)"; echo "GS=$(type -t gs)"; echo "WS=$WORKSPACES_HOME"; echo "MISE=$MISE_STUB_ACTIVE"; echo "OS=$LC_WORKSHOP_OS"`,
+        `echo "MKCD=$(type -t mkcd)"; echo "GS=$(type -t gs)"; echo "WS=$WORKSPACES_HOME"; echo "MISE=$MISE_SHELL"; echo "OS=$LC_WORKSHOP_OS"`,
       ],
       zsh: [
         "zsh",
         "-ic",
-        `echo "MKCD=\${$(whence -w mkcd)#*: }"; echo "GS=\${$(whence -w gs)#*: }"; echo "WS=$WORKSPACES_HOME"; echo "MISE=$MISE_STUB_ACTIVE"; echo "OS=$LC_WORKSHOP_OS"`,
+        `echo "MKCD=\${$(whence -w mkcd)#*: }"; echo "GS=\${$(whence -w gs)#*: }"; echo "WS=$WORKSPACES_HOME"; echo "MISE=$MISE_SHELL"; echo "OS=$LC_WORKSHOP_OS"`,
       ],
       fish: [
         "fish",
         "-ic",
-        `echo MKCD=(type -t mkcd); echo GS=(type -t gs); echo WS=$WORKSPACES_HOME; echo MISE=$MISE_STUB_ACTIVE; echo OS=$LC_WORKSHOP_OS`,
+        `echo MKCD=(type -t mkcd); echo GS=(type -t gs); echo WS=$WORKSPACES_HOME; echo MISE=$MISE_SHELL; echo OS=$LC_WORKSHOP_OS`,
       ],
       pwsh: [
         "pwsh",
         "-NoLogo",
         "-Command",
-        `"MKCD=" + (Get-Command mkcd).CommandType; "GS=" + (Get-Command gs).CommandType; "WS=" + $env:WORKSPACES_HOME; "MISE=" + $env:MISE_STUB_ACTIVE; "OS=" + $env:LC_WORKSHOP_OS`,
+        `"MKCD=" + (Get-Command mkcd).CommandType; "GS=" + (Get-Command gs).CommandType; "WS=" + $env:WORKSPACES_HOME; "MISE=" + $env:MISE_SHELL; "OS=" + $env:LC_WORKSHOP_OS`,
       ],
     };
     for (const [shell, argv] of Object.entries(live)) {
@@ -640,7 +588,7 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         /MKCD=function/i.test(r.out) &&
           /GS=(alias|function)/i.test(r.out) &&
           r.out.includes(`WS=${join(home, "workspaces")}`) &&
-          r.out.includes("MISE=1") &&
+          /MISE=(bash|zsh|fish|pwsh)/.test(r.out) &&
           r.out.includes(
             `OS=${process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux"}`,
           ),
@@ -775,7 +723,7 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         "an agent can't trust a profile file, even with --yes or WORKSHOP_AGENT=0",
         refused.code !== 0 &&
           refused.err.includes("AI agent can't trust") &&
-          !existsSync(join(human["HOME"] ?? "", ".mise-stub", "trust.log")),
+          !isTrusted(proj, human),
         refused.out + refused.err,
       );
       check(
@@ -1219,10 +1167,12 @@ export const config = { env: { X: "1" } };
           cli(["pins", "--json"], undefined, te),
         ) ?? [];
       check(
-        "pins lists bun, oh-my-posh, mise and the npm packages offline, without a verdict",
-        ["bun", "oh-my-posh", "mise", "commander"].every((n) =>
+        "pins lists mise and the npm packages offline, without a verdict, and has no pin for the tools that track latest",
+        ["mise", "commander"].every((n) =>
           pinsOut.some((p) => p.name === n && p.pinned.length > 0),
-        ) && pinsOut.every((p) => p.behind === undefined || p.behind === null),
+        ) &&
+          !pinsOut.some((p) => p.name === "bun" || p.name === "oh-my-posh") &&
+          pinsOut.every((p) => p.behind === undefined || p.behind === null),
         JSON.stringify(pinsOut).slice(0, 300),
       );
 
@@ -1917,20 +1867,15 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
           noYes.err.includes("--yes"),
         noYes.out + noYes.err,
       );
-      const log = join(dh, ".mise-stub", "trust.log");
-      check("nothing was trusted yet", !existsSync(log));
+      check("nothing was trusted yet", !isTrusted(fresh, de));
       const yes = inDir(["profile", "allow", "--yes"], fresh);
-      const logged = existsSync(log) ? await readFile(log, "utf8") : "";
       check(
-        "profile allow --yes asks mise to trust that file",
-        yes.code === 0 && logged.includes(join(fresh, "mise.toml")),
-        yes.out + yes.err + logged,
+        "profile allow --yes makes mise trust that file",
+        yes.code === 0 && isTrusted(fresh, de),
+        yes.out + yes.err,
       );
       inDir(["profile", "deny"], fresh);
-      check(
-        "profile deny asks mise to stop trusting it",
-        (await readFile(log, "utf8")).includes("--untrust"),
-      );
+      check("profile deny makes mise stop trusting it", !isTrusted(fresh, de));
     }
 
     // The checkout is the source: a local bare "origin" stands in for GitHub.
@@ -2354,8 +2299,7 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       );
       check(
         "apply installed the default tools through mise",
-        existsSync(join(home, ".local", "share", "mise", "shims", "gh")) &&
-          existsSync(join(home, ".local", "share", "mise", "shims", "rg")),
+        hasShim("gh") && hasShim("rg"),
       );
       const d = json<{
         checks: Array<{ check: string; version?: string }>;
@@ -2364,7 +2308,7 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       check(
         "doctor finds mise-installed tools and shows their versions",
         ["gh", "rg", "fd", "bat"].every(
-          (t) => d?.checks.find((c) => c.check === t)?.version === "1.2.3",
+          (t) => d?.checks.find((c) => c.check === t)?.version !== undefined,
         ) && !d?.advice.some((a) => /fd-find/.test(a)),
         JSON.stringify(d?.checks.filter((c) => c.version)),
       );
@@ -2382,7 +2326,7 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       const tweak = join(profileDir, "60-tools.ts");
       await writeFile(
         tweak,
-        'export const selector = { kind: "always" };\nexport const config = { tools: { bat: false, node: "20" } };\n',
+        'export const selector = { kind: "always" };\nexport const config = { tools: { bat: false, shfmt: "latest" } };\n',
       );
       const t1 = cli(["apply", "--yes"]);
       const toml2 = await readFile(miseFile, "utf8");
@@ -2390,8 +2334,8 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
         "tools: false leaves a tool out and a new tool is added and installed",
         t1.code === 0 &&
           !toml2.includes('"bat"') &&
-          toml2.includes('"node" = "20"') &&
-          existsSync(join(home, ".local", "share", "mise", "shims", "node")),
+          toml2.includes('"shfmt" = "latest"') &&
+          hasShim("shfmt"),
         t1.out + t1.err + toml2,
       );
       check(

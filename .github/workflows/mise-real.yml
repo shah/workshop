@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           mise="$HOME/.local/share/workshop/bin/mise"
-          ws() { "$mise" exec bun@1.4.4 -- bun --no-env-file "$GITHUB_WORKSPACE/src/workshop.ts" "$@"; }
+          ws() { "$mise" exec bun@latest -- bun --no-env-file "$GITHUB_WORKSPACE/src/workshop.ts" "$@"; }
           printf 's3cret-value' | ws config set-secret DEMO_SECRET --stdin
           ! grep -q s3cret-value "$HOME/.config/workshop/secrets.env.json"
           ws apply --yes
@@ -82,10 +82,10 @@ jobs:
         run: |
           $mise = Join-Path $HOME '.local/share/workshop/bin/mise.exe'
           $ws = Join-Path $env:GITHUB_WORKSPACE 'src/workshop.ts'
-          'S3cret-value' | & $mise exec bun@1.4.4 -- bun --no-env-file $ws config set-secret DEMO_SECRET --stdin
+          'S3cret-value' | & $mise exec bun@latest -- bun --no-env-file $ws config set-secret DEMO_SECRET --stdin
           if ($LASTEXITCODE -ne 0) { throw "set-secret failed" }
           if (Select-String -Path (Join-Path $HOME '.config/workshop/secrets.env.json') -Pattern 'S3cret-value' -Quiet) { throw 'the secret is stored in clear text' }
-          & $mise exec bun@1.4.4 -- bun --no-env-file $ws apply --yes
+          & $mise exec bun@latest -- bun --no-env-file $ws apply --yes
           if ($LASTEXITCODE -ne 0) { throw "apply failed" }
           $got = & $mise exec -- bun -e 'console.log(process.env.DEMO_SECRET)'
           if ($got -ne 'S3cret-value') { throw "mise did not load the secret: $got" }
