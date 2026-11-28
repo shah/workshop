@@ -451,6 +451,19 @@ run changes nothing.
   `append` (only the block is added). A file with damaged markers MUST be left
   alone. `workshop agent status` MUST report the file's state, and
   `uninstall` MUST remove the block.
+- **FR-094**: The pure parts of the SSH help (reading a public key and its
+  fingerprint, how a session logged in, the client's OS, copy commands per
+  client OS, `~/.ssh/config` host blocks and a read-only `sshd_config`
+  reader) MUST live in `src/lib/ssh.ts`, which imports nothing from workshop,
+  reads no file and runs no program, and is tested with plain strings. The
+  commands that touch the disk or the network stay in the CLI.
+- **FR-095**: proxier's output MUST be exercised against the real programs it
+  feeds, in a CI workflow of its own that is not part of the per-push gate:
+  Traefik through its HTTP provider (discovery, policy, polling) and its file
+  provider, Caddy (configuration accepted, request routed) and nginx
+  (`nginx -t`, request routed). Each check MUST also show that a host outside
+  the policy is not routed. Downloaded programs MUST be verified against the
+  checksums published with their release.
 - **FR-078**: `workshop apply` MUST install `shop` as a second launcher
   (`shop.cmd` too on Windows) that behaves exactly like `workshop`, and
   `uninstall` MUST remove both. Documentation MUST name the command
@@ -694,6 +707,8 @@ run changes nothing.
 | FR-070 to FR-072       | Shahid N. Shah, direct statement, 2026-11-27 (a fish-like `cd` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")                                                                                                                                                            |
 | FR-073 to FR-075       | Shahid N. Shah, direct statements, 2026-11-27 (`workshop profile catalog`; a `profile.d/*.ts.md` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")                                     |
 | FR-076, FR-077         | Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")                                                                                                               |
+| FR-094                 | Shahid N. Shah, direct statement, 2026-11-28 ("finish whatever is unfinished"; ssh extraction from the approved plan)                                                                                                                                                                                                             |
+| FR-095                 | Shahid N. Shah, direct statement, 2026-11-28 ("Run real Traefik and other deps in CI/CD that's not in the critical path during development")                                                                                                                                                                                      |
 | FR-093                 | Shahid N. Shah, direct statement, 2026-11-28 (a thin AGENTS.md in $HOME by default so an agent that joins knows how to operate the workshop; configurable location and on/off; never overwrite unless it is ours)                                                                                                                 |
 | FR-092                 | Shahid N. Shah, direct statement, 2026-11-28 (`workshop pins`, proposing new Bun, Oh My Posh and mise versions for review, "all the 'Other changes worth making'")                                                                                                                                                                |
 | FR-091                 | Shahid N. Shah, direct statement, 2026-11-28 (`workshop mcp`, exposing only the query commands to agents read-only, "all the 'Other changes worth making'")                                                                                                                                                                       |
