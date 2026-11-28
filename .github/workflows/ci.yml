@@ -22,20 +22,60 @@ jobs:
       - name: Check
         run: bun run check
 
+  # Every runner GitHub offers for free on a public repository: Linux and
+  # Windows on x64 and arm64, macOS on Apple silicon and Intel.
   test:
-    name: self-test (${{ matrix.os }})
+    name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Native Windows has never run the self-test: report it, don't block on it yet.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    # Native Windows has never passed the full self-test, and Bun on Windows
+    # arm64 is new: report them, don't block on them yet. proxier's own
+    # tests below are blocking everywhere that is not Windows arm64.
+    continue-on-error: ${{ startsWith(matrix.os, 'windows') }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+          - macos-15-intel
+          - windows-latest
+          - windows-11-arm
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      - name: proxier tests (parsers, policy, live services, provider, CLI)
+        run: bun run unit
+        shell: bash
       - name: Self-test (plan, apply and every command, twice)
         run: bun run test
         shell: bash
+
+  # The Linux distributions workshop gives advice for, as themselves.
+  distros:
+    name: test (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian:13
+            prepare: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git unzip iproute2
+          - image: ubuntu:24.04
+            prepare: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git unzip iproute2
+          - image: fedora:latest
+            prepare: dnf install -y git unzip curl iproute
+    steps:
+      - name: Prerequisites
+        run: ${{ matrix.prepare }}
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: proxier tests
+        run: bun run unit
+      - name: Self-test
+        run: bun run test

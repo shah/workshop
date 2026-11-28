@@ -12,6 +12,7 @@ import { guide as gefss } from "./efss.ts";
 import { guide as gollama } from "./ollama.ts";
 import { guide as gomarchy_workstation } from "./omarchy-workstation.ts";
 import { guide as gosquery } from "./osquery.ts";
+import { guide as gservice } from "./service.ts";
 import { guide as gshare } from "./share.ts";
 import { guide as gvscode } from "./vscode.ts";
 
@@ -28,6 +29,7 @@ export const guides: Readonly<Record<ProfileId, Guide>> = {
   ollama: gollama,
   "omarchy-workstation": gomarchy_workstation,
   osquery: gosquery,
+  service: gservice,
   share: gshare,
   vscode: gvscode,
 };

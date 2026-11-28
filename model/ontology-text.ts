@@ -136,6 +136,8 @@ export const selectorKindText: Readonly<
   has: null,
   service:
     "A system service is installed or running. Probes the machine, so only profiles that contribute commands (no config, no hooks) may use it.",
+  container:
+    "A Docker or Podman container with this name, or running this image, is up. Asks the runtime, so only profiles that contribute commands (no config, no hooks) may use it.",
   exists: "A file or folder exists (~ is your home).",
   env: null,
   hostname: null,

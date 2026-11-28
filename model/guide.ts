@@ -18,6 +18,7 @@ export const shippedProfiles = [
   "ollama",
   "omarchy-workstation",
   "osquery",
+  "service",
   "share",
   "vscode",
 ] as const;

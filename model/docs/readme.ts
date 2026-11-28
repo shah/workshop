@@ -147,6 +147,17 @@ in writable places, root's SSH keys) and exits 1 on a serious finding.
 \`workshop osquery ask listening-ports\` and your own single \`SELECT\` work too;
 only read-only queries are accepted and the network tables are refused.
 \`workshop profile catalog osquery\` says how to install it on your system.`),
+  h(2, `Letting Traefik follow your services: \`workshop service\``),
+  p(`A service that serves \`/.service/traefik.ts.json\` (and optionally
+\`health.ts.json\`) is picked up with no registration. \`src/ext/proxier.ts\` is one
+dependency-free file, usable in any project with Bun: it finds listening
+services, asks each with one GET, never executes what it fetches, applies your
+policy (domains, approved middlewares and entry points; clashes serve
+neither), and hands Traefik the result as an HTTP provider (\`serve\`) or a
+file (\`write <dir>\`). Where Traefik is already there (on PATH, a running
+service, or a container), \`workshop service status | sweep | health | serve |
+write | config\` wraps it. \`workshop profile catalog service\` says how to
+install Traefik on your system.`),
   h(2, "Agents, local models and backups"),
   ul(
     `\`workshop agent status\` lists the agent CLIs (\`claude\`, \`codex\`) you have.

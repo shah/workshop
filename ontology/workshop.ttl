@@ -72,7 +72,7 @@ ws:workshop a ws:Toolkit ;
     rdfs:comment "Shahid Shah's shell and creature comforts for all work at the CLI." ;
     ws:creator "Shahid Shah" ;
     ws:path "src/workshop.ts" ;
-    ws:version "0.1.0" ;
+    ws:version "0.2.0" ;
     ws:idempotent true ;
     ws:runtime ws:bun ;
     ws:upstream "shah/workshop@main" ;
@@ -110,6 +110,7 @@ ws:workshop a ws:Toolkit ;
     ws:selectsBy ws:selector-omarchy ;
     ws:selectsBy ws:selector-has ;
     ws:selectsBy ws:selector-service ;
+    ws:selectsBy ws:selector-container ;
     ws:selectsBy ws:selector-env ;
     ws:selectsBy ws:selector-exists ;
     ws:selectsBy ws:selector-hostname ;
@@ -132,6 +133,7 @@ ws:workshop a ws:Toolkit ;
     ws:hasProfile ws:profile-ollama ;
     ws:hasProfile ws:profile-omarchy-workstation ;
     ws:hasProfile ws:profile-osquery ;
+    ws:hasProfile ws:profile-service ;
     ws:hasProfile ws:profile-share ;
     ws:hasProfile ws:profile-vscode ;
     ws:installs ws:bin-oh-my-posh ;
@@ -523,6 +525,9 @@ ws:selector-has a ws:SelectorKind ;
 ws:selector-service a ws:SelectorKind ;
     ws:name "service" ;
     rdfs:comment "A system service is installed or running. Probes the machine, so only profiles that contribute commands (no config, no hooks) may use it." .
+ws:selector-container a ws:SelectorKind ;
+    ws:name "container" ;
+    rdfs:comment "A Docker or Podman container with this name, or running this image, is up. Asks the runtime, so only profiles that contribute commands (no config, no hooks) may use it." .
 ws:selector-env a ws:SelectorKind ;
     ws:name "env" .
 ws:selector-exists a ws:SelectorKind ;
@@ -627,6 +632,13 @@ ws:profile-osquery a ws:Profile ;
     ws:selectorKind ws:selector-any ;
     ws:providesGroup "osquery" ;
     rdfs:comment "Ask this machine questions in SQL (what is listening, who can log in, what starts at boot) and audit it against a small baseline. Read-only, and the same on Linux, macOS and Windows." .
+ws:profile-service a ws:Profile ;
+    ws:name "service" ;
+    ws:path "src/profile.d/service.ts" ;
+    ws:docPath "docs/profiles/service.md" ;
+    ws:selectorKind ws:selector-any ;
+    ws:providesGroup "service" ;
+    rdfs:comment "Services that serve /.service/traefik.ts.json are found by listening port and handed to Traefik, as an HTTP provider or a file-provider file. Nothing fetched is ever executed, and the owner's policy (domains, middlewares, entry points) decides what is served." .
 ws:profile-share a ws:Profile ;
     ws:name "share" ;
     ws:path "src/profile.d/share.ts" ;

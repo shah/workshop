@@ -108,6 +108,8 @@ export type Selector =
   | { kind: "has"; command: string }
   /** A system service. `installed` (default) is cheap; `running` asks the service manager. Only for profiles that contribute commands. */
   | { kind: "service"; name: string; state?: "installed" | "running" }
+  /** A container named `name`, or running that image (`traefik` matches `docker.io/library/traefik:v3`), under Docker or Podman. Asks the runtime, so only for profiles that contribute commands. */
+  | { kind: "container"; name: string }
   | { kind: "env"; name: string; equals?: string }
   /** A file or folder exists (~ means your home). */
   | { kind: "exists"; path: string }
@@ -168,7 +170,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.1.0";
+export const cliVersion = "0.2.0";
 export const minimumBun = "1.4.0";
 /** The Oh My Posh release workshop installs when none is on PATH, by Bun-style target. */
 export const ohMyPosh = {
@@ -297,6 +299,7 @@ export const selectorKinds = [
   "omarchy",
   "has",
   "service",
+  "container",
   "env",
   "exists",
   "hostname",
@@ -1219,6 +1222,7 @@ export type FactSource = {
   machine: () => string;
   has: (command: string) => boolean;
   service: (name: string, state: "installed" | "running") => boolean;
+  container: (name: string) => boolean;
   exists: (path: string) => boolean;
   env: Env;
 };
@@ -1330,7 +1334,8 @@ export function factSource(ctx: Context): FactSource {
         (facts.commands
           ? facts.commands.includes(name)
           : !!Bun.which(name, { PATH })),
-      // A faked machine has no files to ask about.
+      // A faked machine has no container runtime and no files to ask about.
+      container: () => false,
       exists: () => false,
       env: ctx.env,
     };
@@ -1355,9 +1360,47 @@ export function factSource(ctx: Context): FactSource {
         );
       return probes.get(key)!;
     },
+    container: (name) => {
+      const key = `container:${name}`;
+      const known = probes.get(key);
+      if (known !== undefined) return known;
+      const found = containerRunning(ctx, name);
+      probes.set(key, found);
+      return found;
+    },
     exists: (path) => existsSync(expandHome(ctx, path)),
     env: ctx.env,
   };
+}
+
+/** Does a Docker or Podman container with this name, or from this image, run here? */
+export function containerMatches(listing: string, wanted: string): boolean {
+  const want = wanted.toLowerCase();
+  return listing.split("\n").some((line) => {
+    const [name, image] = line.trim().toLowerCase().split(/\s+/);
+    if (name === undefined || name === "") return false;
+    const base = image?.split("/").at(-1)?.split(":")[0]?.split("@")[0];
+    return name === want || base === want;
+  });
+}
+
+function containerRunning(ctx: Context, name: string): boolean {
+  const PATH = ctx.env.PATH ?? "";
+  for (const runtime of ["docker", "podman"]) {
+    if (!Bun.which(runtime, { PATH })) continue;
+    try {
+      const listing = capture([
+        runtime,
+        "ps",
+        "--format",
+        "{{.Names}} {{.Image}}",
+      ]);
+      if (listing !== undefined && containerMatches(listing, name)) return true;
+    } catch {
+      // A stopped or unreachable runtime has no containers to find.
+    }
+  }
+  return false;
 }
 
 /** Directories where daemons live but a user's PATH often lacks. */
@@ -1421,6 +1464,8 @@ export function matches(selector: Selector, facts: FactSource): boolean {
       return facts.has(selector.command);
     case "service":
       return facts.service(selector.name, selector.state ?? "installed");
+    case "container":
+      return facts.container(selector.name);
     case "exists":
       return facts.exists(selector.path);
     case "env": {
@@ -1478,6 +1523,11 @@ export function validateSelector(
         value.state !== "running"
       )
         fail(`${at}.state`, "must be installed or running");
+      return;
+    case "container":
+      str("name");
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(String(value.name)))
+        fail(`${at}.name`, "must be a container or image name");
       return;
     case "exists":
       str("path");
@@ -1686,6 +1736,7 @@ function validateInstall(value: unknown): ProfileInstall | undefined {
 function hasServiceSelector(selector: Selector): boolean {
   switch (selector.kind) {
     case "service":
+    case "container":
       return true;
     case "all":
     case "any":
@@ -1819,7 +1870,7 @@ async function loadProfileDir(
       )
         fail(
           "selector",
-          "a service selector probes the machine, so it is only allowed on a profile that just contributes commands (no config, no hooks)",
+          "a service or container selector probes the machine, so it is only allowed on a profile that just contributes commands (no config, no hooks)",
         );
       loaded.push({
         id,
@@ -7898,6 +7949,8 @@ export function selectorWords(selector: Selector): string {
       return selector.equals === undefined
         ? `$${selector.name} is set`
         : `$${selector.name} is ${selector.equals}`;
+    case "container":
+      return `a ${selector.name} container is running`;
     case "exists":
       return `${selector.path} exists`;
     case "hostname":
@@ -8755,6 +8808,7 @@ export type CommanderCommand = {
   enablePositionalOptions(): CommanderCommand;
   passThroughOptions(): CommanderCommand;
   allowUnknownOption(): CommanderCommand;
+  allowExcessArguments(allow?: boolean): CommanderCommand;
   helpOption(flags: string | false): CommanderCommand;
   parseAsync(argv: string[]): Promise<unknown>;
 };

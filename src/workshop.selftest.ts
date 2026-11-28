@@ -938,7 +938,8 @@ export const config = { env: { X: "1" } };
       const costly = cli(["plan", "--json"], undefined, withTool);
       check(
         "a service selector is refused where it would run at every shell start",
-        costly.code !== 0 && costly.err.includes("service selector"),
+        costly.code !== 0 &&
+          costly.err.includes("service or container selector"),
         costly.err,
       );
       await rm(join(pdir, "72-costly.ts"));
@@ -964,6 +965,61 @@ export const commands = { group: "probe", summary: "x", effects: { "": "change" 
           !facts.service("workshop-no-such-service", "installed") &&
           !facts.service("workshop-no-such-service", "running"),
       );
+      check(
+        "container selector matches a name or an image's base name, and nothing else",
+        mod.containerMatches(
+          "web nginx:1.27\nproxy docker.io/library/traefik:v3\n",
+          "traefik",
+        ) &&
+          mod.containerMatches("traefik some/image:1", "TRAEFIK") &&
+          !mod.containerMatches("web nginx:1.27\n", "traefik") &&
+          !mod.containerMatches("", "traefik"),
+      );
+      await profile(
+        "74-box.ts",
+        `export const selector = { kind: "container", name: "workshop-no-such-box" };
+export const config = { env: { X: "1" } };
+`,
+      );
+      const box = cli(["plan", "--json"], undefined, withTool);
+      check(
+        "a container selector is refused where it would run at every shell start",
+        box.code !== 0 && box.err.includes("container selector"),
+        box.err,
+      );
+      await rm(join(pdir, "74-box.ts"));
+      // The shipped service profile: inactive without Traefik, active with a stub on PATH.
+      const noTraefik = cli(["service", "config"], undefined, withTool);
+      check(
+        "workshop service is inactive without traefik and says why",
+        noTraefik.code === 2 && noTraefik.err.includes("traefik is on PATH"),
+        noTraefik.err,
+      );
+      await writeFile(join(bin, "traefik"), "#!/bin/sh\n", { mode: 0o755 });
+      const config = json<{ listen: string; providerPath: string }>(
+        cli(
+          ["service", "config", "--json", "--domains", "example.invalid"],
+          undefined,
+          withTool,
+        ),
+      );
+      check(
+        "workshop service config --json prints the settings (traefik on PATH turns it on)",
+        config?.listen === "127.0.0.1:8199" &&
+          config.providerPath === "/traefik/dynamic",
+        JSON.stringify(config),
+      );
+      const wrong = cli(
+        ["service", "status", "--no-such-flag"],
+        undefined,
+        withTool,
+      );
+      check(
+        "workshop service refuses an unknown option with exit 2",
+        wrong.code === 2,
+        wrong.err,
+      );
+      await rm(join(bin, "traefik"));
     }
 
     // efss: rclone mirrors, with a stub rclone that records what it was asked.

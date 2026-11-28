@@ -392,6 +392,39 @@ or literal-union identifiers, and external data read only through typed
 decoders. The whole program MUST pass \`tsc\` with \`strict\`,
 \`noUncheckedIndexedAccess\`, \`exactOptionalPropertyTypes\` and the
 unused-code checks. The number of \`as\` casts in \`src/\` MUST NOT grow.`),
+  fr("FR-081", `A \`service\` profile MUST exist and MUST NOT be installed by
+\`workshop apply\`. It MUST apply where \`traefik\` is on PATH, the \`traefik\`
+service is running, or a container named \`traefik\` or running a \`traefik\`
+image is up under Docker or Podman, and appear in \`workshop profile catalog\`
+everywhere else. Its commands are \`status\`, \`sweep\`, \`health\`, \`serve\`,
+\`write\` and \`config\`; the query commands MUST take \`--json\`.`),
+  fr("FR-082", `The \`container\` selector (\`{ kind: "container", name }\`) MUST
+match when a Docker or Podman container with that name, or running an image
+with that base name, is up. It asks the runtime, so a profile using it MUST
+NOT also set \`config\` or \`hooks\`. A faked machine (\`WORKSHOP_FACTS\`) has no
+containers.`),
+  fr("FR-083", `\`src/ext/proxier.ts\` MUST be one file with no dependency on
+workshop or on any package, usable on its own with Bun. Services publish
+\`<prefix>/index.json\`, \`<prefix>/traefik.ts.json\` and
+\`<prefix>/health.ts.json\` (and the \`.ts\` sources); the prefix, document
+names, suffix, listen address, provider path, timeouts, size limit, domains,
+entry points, certificate resolver, backend host, approved middlewares,
+ignored ports, allowed users, token variable and declared services MUST all
+be settings (flag, environment variable or file).`),
+  fr("FR-084", `proxier MUST NOT execute anything it fetches. It MUST send one
+GET per candidate without following redirects, within a timeout and a size
+limit, accept only a JSON content type, and decode every field with a strict
+pattern so no value can add Traefik rule syntax. A service document MUST NOT
+be able to change the backend address, disable TLS verification, name a
+middleware or entry point the owner did not approve, or claim a host outside
+\`domains\`.`),
+  fr("FR-085", `When two services claim the same name or the same host and path,
+proxier MUST serve neither and report both. \`serve\` MUST keep the last good
+configuration when a sweep fails, listen on loopback unless a bearer token
+is configured, compare the token in constant time, and refuse to start
+otherwise. \`write\` MUST replace its file atomically and only when the
+content changed. proxier MUST NOT change a firewall or Traefik's static
+configuration.`),
   fr("FR-057", `\`list\`, \`status\` and \`folder\` MUST take \`--json\`; \`schedule
 <name> <30m|6h|1d|off>\` MUST write and enable a systemd user timer that runs
 \`workshop efss pull\`, idempotently; \`remove\` MUST forget the sign-in and
@@ -568,6 +601,7 @@ in their own private repositories.`,
       ["FR-070 to FR-072", `Shahid N. Shah, direct statement, 2026-11-27 (a fish-like \`cd\` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")`],
       ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],
       ["FR-076, FR-077", `Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")`],
+      ["FR-081 to FR-085", `Shahid N. Shah, direct statements, 2026-11-28 (services publish \`/.service/traefik.ts.json\` and \`health.ts.json\`, \`.ts\` sources may compute from the environment; a single configurable \`proxier.ts\` anyone can include, Traefik as the HTTP provider; a \`service\` profile; plan approved with "add proxier and service profile")`],
       ["FR-078 to FR-080", `Shahid N. Shah, direct statements, 2026-11-28 (a fresh shah/workshop repository, the command renamed \`workshop\` with alias \`shop\`, all documents and the ontology generated from algebraically strongly typed TypeScript; plan approved with "proceed")`],
       ["FR-066 to FR-068", `Shahid N. Shah, direct statement, 2026-11-27 (anything Omarchy-specific from the earlier desktop-specific workshop goes to an \`omarchy-workstation\` profile in this repository)`],
       ["FR-061 to FR-065", "Shahid N. Shah, direct statements, 2026-11-27 (headless features move into the core or into service-detecting profiles; ideas studied from shah/workshop: sign-in hints, agent sessions, the age vault, the private config workspace)"],

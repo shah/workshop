@@ -116,6 +116,12 @@ Rules for a person or an AI agent changing anything in this repository.
   dot-commands, writes, attach or extensions; no `curl` tables), never load an
   extension, and never write osquery's configuration (`config` prints).
   osquery is not a default tool and workshop never installs it.
+- `src/ext/proxier.ts` stays one file with no imports beyond `node:` and
+  Bun, and never imports workshop. It never executes fetched code, never lets a
+  document set the backend address or TLS verification, builds Traefik rules
+  only from regex-validated values, and leaves out both sides of any name or
+  route collision. Keep `serve` on loopback unless a token is set. Its tests
+  (`src/ext/proxier.test.ts`) run on every CI operating system.
 - A new `src/profile.d/<name>.ts` needs an `about` export, its name in
   `shippedProfiles` (`model/guide.ts`) and a guide, `model/guides/<name>.ts`,
   registered in `model/guides/index.ts` (the type requires all seven
