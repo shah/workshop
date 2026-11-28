@@ -1,0 +1,35 @@
+name: mise spike
+
+# Phase 0 of the mise plan: answers the open questions about mise on every
+# supported platform. Runs on demand only; never part of the gate.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: spike (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          [
+            ubuntu-latest,
+            macos-latest,
+            windows-latest,
+            windows-11-arm,
+            ubuntu-24.04-arm,
+          ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          version: 2026.11.14
+          install: false
+          cache: false
+      - name: Probe
+        shell: bash
+        run: tools/spike/mise-spike.sh 2>&1
