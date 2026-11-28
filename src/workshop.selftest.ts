@@ -155,11 +155,22 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       // Posh build is fetched (and checksum-verified) at most once per run.
       XDG_CACHE_HOME: join(root, "cache"),
       MISE_DATA_DIR: join(root, "mise-data"),
+      // mise's attestation check keeps its TUF cache in the user's cache folder,
+      // which Windows resolves from these; a temporary HOME alone leaves it blank.
+      ...(process.platform === "win32"
+        ? {
+            LOCALAPPDATA: join(root, "cache", "localappdata"),
+            APPDATA: join(root, "cache", "appdata"),
+          }
+        : {}),
       ...(githubToken === undefined ? {} : { MISE_GITHUB_TOKEN: githubToken }),
       // Shell greetings (doctor, update check) are tested on their own below.
       WORKSHOP_GREET: "0",
     };
   };
+  if (process.platform === "win32")
+    for (const d of ["localappdata", "appdata"])
+      await mkdir(join(root, "cache", d), { recursive: true });
   await writeFile(
     join(root, "gitconfig"),
     "[user]\n\tname = workshop test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n",
