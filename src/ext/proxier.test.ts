@@ -716,5 +716,5 @@ describe("real discovery", () => {
     if (!result.ok)
       return console.warn(`discovery unavailable: ${result.error}`);
     expect(result.value.some((l) => l.port === port)).toBe(true);
-  });
+  }, 60_000);
 });

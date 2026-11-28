@@ -1515,6 +1515,8 @@ fi
 exit 0`,
       );
       await stub("code", `echo "code $*" >> "${log}"; exit 0`);
+      // signin reads GH_TOKEN only where gh is installed; CI containers have none.
+      await stub("gh", "exit 0");
       await stub(
         "age",
         `echo "age $*" >> "${log}"

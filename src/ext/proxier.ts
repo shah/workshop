@@ -801,7 +801,7 @@ export function parsePowerShell(output: string): Result<Listener[]> {
 
 async function capture(
   command: readonly string[],
-  timeoutMs = 8000,
+  timeoutMs = process.platform === "win32" ? 45_000 : 8000,
 ): Promise<Result<string>> {
   try {
     const child = Bun.spawn([...command], {
