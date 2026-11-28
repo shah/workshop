@@ -200,6 +200,13 @@ service, or a container), `workshop service status | sweep | health | serve |
 write | config` wraps it. `workshop profile catalog service` says how to
 install Traefik on your system.
 
+## Knowing what is pinned: `workshop pins`
+
+`workshop pins` lists the pinned versions (Bun, Oh My Posh, mise and
+the npm packages). `workshop pins --online` also asks GitHub and npm,
+anonymously, for the newest release of each and says which are behind. It
+never edits a pin; a bump needs the new release's checksums, which you review.
+
 ## Giving an agent read-only access: `workshop mcp`
 
 `workshop mcp` is a Model Context Protocol server over stdio. It offers

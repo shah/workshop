@@ -19,6 +19,7 @@ import { pages } from "../model/docs/index.ts";
 import { guides } from "../model/guides/index.ts";
 import { shippedProfiles } from "../model/guide.ts";
 import { buildOntology, dangling, shippedProfileFiles } from "./ontology.ts";
+import { bunPin } from "../src/workshop.ts";
 
 const root = resolve(import.meta.dir, "..");
 const problems: string[] = [];
@@ -116,6 +117,11 @@ const shVersion = /^BUN_VERSION=(\S+)$/m.exec(sh)?.[1];
 const psVersion = /\$BunVersion = '([^']+)'/.exec(ps1)?.[1];
 if (shVersion === undefined || shVersion !== psVersion) {
   const message = `bootstraps pin different Bun versions (${shVersion} vs ${psVersion})`;
+  problems.push(message);
+  console.error(`FAIL ${message}`);
+}
+if (shVersion !== undefined && shVersion !== bunPin.version) {
+  const message = `bunPin (${bunPin.version}) differs from the bootstraps (${shVersion})`;
   problems.push(message);
   console.error(`FAIL ${message}`);
 }

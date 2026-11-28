@@ -416,6 +416,13 @@ the active commands whose effect is \`query\`, that take \`--json\`, and that
 have no required argument. Every tool MUST take no arguments, so a client
 cannot choose what runs, MUST run \`workshop <command> --json\`, and MUST be
 announced read-only. A command that changes anything MUST NOT be a tool.`),
+  fr("FR-092", `\`workshop pins\` MUST list every pinned version (Bun, Oh My
+Posh, mise, and the npm dependencies) and, with \`--online\`, look up the
+newest release of each anonymously (no credential is sent) and say which are
+behind. It MUST NOT edit a pin: bumping needs the new release's checksums,
+which the owner reviews. A lookup that fails MUST be reported per pin, not
+fail the command. \`src/lib/pins.ts\` MUST take its network function as a
+parameter.`),
   fr("FR-078", `\`workshop apply\` MUST install \`shop\` as a second launcher
 (\`shop.cmd\` too on Windows) that behaves exactly like \`workshop\`, and
 \`uninstall\` MUST remove both. Documentation MUST name the command
@@ -643,6 +650,7 @@ in their own private repositories.`,
       ["FR-070 to FR-072", `Shahid N. Shah, direct statement, 2026-11-27 (a fish-like \`cd\` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")`],
       ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],
       ["FR-076, FR-077", `Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")`],
+      ["FR-092", `Shahid N. Shah, direct statement, 2026-11-28 (\`workshop pins\`, proposing new Bun, Oh My Posh and mise versions for review, "all the 'Other changes worth making'")`],
       ["FR-091", `Shahid N. Shah, direct statement, 2026-11-28 (\`workshop mcp\`, exposing only the query commands to agents read-only, "all the 'Other changes worth making'")`],
       ["FR-090", `Shahid N. Shah, direct statement, 2026-11-28 (proxier emitting Caddy, nginx and Cloudflare Tunnel configuration, and a JSON Schema for the /.service documents, "all the 'Other changes worth making'")`],
       ["FR-089", `Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as worktree handling out of the CLI, "all in that order")`],

@@ -1619,6 +1619,19 @@ exit 0`,
         mcpRun.out.slice(0, 500) + mcpRun.err,
       );
 
+      // pins: offline list, never edits anything
+      const pinsOut =
+        json<Array<{ name: string; pinned: string; behind?: boolean }>>(
+          cli(["pins", "--json"], undefined, te),
+        ) ?? [];
+      check(
+        "pins lists bun, oh-my-posh, mise and the npm packages offline, without a verdict",
+        ["bun", "oh-my-posh", "mise", "commander"].every((n) =>
+          pinsOut.some((p) => p.name === n && p.pinned.length > 0),
+        ) && pinsOut.every((p) => p.behind === undefined || p.behind === null),
+        JSON.stringify(pinsOut).slice(0, 300),
+      );
+
       // agent
       const st = json<{ agents: Array<{ agent: string; installed: boolean }> }>(
         cli(["agent", "status", "--json"], undefined, te),

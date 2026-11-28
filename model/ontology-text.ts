@@ -82,6 +82,7 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   "ux fonts install": "Show, or with --run do, oh-my-posh font install Meslo.",
   update:
     "Fetch the install checkout, preview the plan from a temporary worktree, fast-forward it, then apply from it.",
+  pins: "List the pinned versions (Bun, Oh My Posh, mise, npm packages) and, with --online, which have a newer release. Anonymous lookups; never edits a pin.",
   mcp: "Serve every read-only command (query, no required arguments) as MCP tools over stdio for agents. Each tool takes no arguments, so a client cannot steer what runs.",
   signin:
     "Who is signed in (GitHub, Codex, Claude, ssh-agent) and the command to sign in. Never sees a secret.",

@@ -53,6 +53,7 @@ import {
   type FileStep,
 } from "./lib/steps.ts";
 import { serveStdio, type Tool as McpTool } from "./lib/mcp.ts";
+import { check as checkPins, type Pin, type PinStatus } from "./lib/pins.ts";
 import {
   ensureWorktree as ensureWorktreeIn,
   listWorktrees,
@@ -212,7 +213,9 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.8.0";
+export const cliVersion = "0.9.0";
+/** The Bun release the bootstraps install; `tools/check.ts` checks it matches BUN_VERSION in both. */
+export const bunPin = { version: "1.4.4" } as const;
 export const minimumBun = "1.4.0";
 /** The Oh My Posh release workshop installs when none is on PATH, by Bun-style target. */
 export const ohMyPosh = {
@@ -424,6 +427,7 @@ export const commandNames = [
   "ux fonts reset",
   "ux fonts install",
   "signin",
+  "pins",
   "mcp",
   "agent status",
   "agent start",
@@ -541,6 +545,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   "config check": "query",
   "config edit": "change",
   signin: "query",
+  pins: "query",
   mcp: "emit",
   "agent status": "query",
   "agent start": "run",
@@ -5226,6 +5231,62 @@ export function signIns(ctx: Context): SignIn[] {
   ];
 }
 
+const pinList = (): Pin[] => [
+  {
+    name: "bun",
+    version: bunPin.version,
+    source: { kind: "github", repo: "oven-sh/bun", tagPrefix: "bun-v" },
+    checksums:
+      "the release's SHASUMS256.txt; BUN_VERSION in install/bootstrap.sh and install/bootstrap.ps1",
+  },
+  {
+    name: "oh-my-posh",
+    version: ohMyPosh.version,
+    source: {
+      kind: "github",
+      repo: "JanDeDobbeleer/oh-my-posh",
+      tagPrefix: "v",
+    },
+    checksums: "the release's checksums.txt; `ohMyPosh` in src/workshop.ts",
+  },
+  {
+    name: "mise",
+    version: miseRelease.version,
+    source: { kind: "github", repo: "jdx/mise", tagPrefix: "v" },
+    checksums: "the release's SHASUMS256.txt; `miseRelease` in src/workshop.ts",
+  },
+  ...Object.entries(dependencies).map(([name, version]): Pin => ({
+    name,
+    version,
+    source: { kind: "npm", name },
+    checksums: "npm's lockfile integrity; `dependencies` in src/workshop.ts",
+  })),
+];
+
+async function pins(online: boolean, json: boolean): Promise<void> {
+  const list: PinStatus[] = await checkPins(pinList(), { online });
+  if (json) {
+    console.log(JSON.stringify(list, null, 2));
+    return;
+  }
+  for (const s of list) {
+    const tail =
+      s.behind === true
+        ? `newer: ${s.latest}`
+        : s.behind === false
+          ? "current"
+          : s.error
+            ? `could not check (${s.error})`
+            : "not checked (use --online)";
+    say(
+      `${s.name} ${s.pinned}: ${tail}`,
+      s.behind === true ? "pending" : "success",
+    );
+    if (s.behind === true)
+      console.log(`    releases: ${s.releases}\n    bump: ${s.bump}`);
+  }
+}
+
 function signin(ctx: Context, json: boolean): void {
   const list = signIns(ctx);
   if (json) {
@@ -9101,6 +9162,17 @@ export async function buildCli(
     )
     .option("--json", "print JSON")
     .action((o: { json?: boolean }) => signin(ctx, !!o.json));
+
+  program
+    .command("pins")
+    .description(
+      "List the pinned versions (Bun, Oh My Posh, mise, npm packages); --online says which have a newer release. Never edits a pin",
+    )
+    .option("--online", "look up the newest release of each (anonymous)")
+    .option("--json", "print JSON")
+    .action((o: { online?: boolean; json?: boolean }) =>
+      pins(!!o.online, !!o.json),
+    );
 
   program
     .command("mcp")

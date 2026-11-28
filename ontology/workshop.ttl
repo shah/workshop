@@ -72,7 +72,7 @@ ws:workshop a ws:Toolkit ;
     rdfs:comment "Shahid Shah's shell and creature comforts for all work at the CLI." ;
     ws:creator "Shahid Shah" ;
     ws:path "src/workshop.ts" ;
-    ws:version "0.8.0" ;
+    ws:version "0.9.0" ;
     ws:idempotent true ;
     ws:runtime ws:bun ;
     ws:upstream "shah/workshop@main" ;
@@ -223,6 +223,7 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-ux-fonts-reset ;
     ws:hasCommand ws:cmd-ux-fonts-install ;
     ws:hasCommand ws:cmd-signin ;
+    ws:hasCommand ws:cmd-pins ;
     ws:hasCommand ws:cmd-mcp ;
     ws:hasCommand ws:cmd-agent-status ;
     ws:hasCommand ws:cmd-agent-start ;
@@ -421,6 +422,10 @@ ws:cmd-signin a ws:Command ;
     ws:name "signin" ;
     ws:effect "query" ;
     rdfs:comment "Who is signed in (GitHub, Codex, Claude, ssh-agent) and the command to sign in. Never sees a secret." .
+ws:cmd-pins a ws:Command ;
+    ws:name "pins" ;
+    ws:effect "query" ;
+    rdfs:comment "List the pinned versions (Bun, Oh My Posh, mise, npm packages) and, with --online, which have a newer release. Anonymous lookups; never edits a pin." .
 ws:cmd-mcp a ws:Command ;
     ws:name "mcp" ;
     ws:effect "emit" ;
