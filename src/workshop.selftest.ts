@@ -159,7 +159,12 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       // USERPROFILE is a temporary one, so the test turns that check off there.
       // mise-real.yml installs the same tools with the check on, in a real profile.
       ...(process.platform === "win32"
-        ? { MISE_AQUA_GITHUB_ATTESTATIONS: "false" }
+        ? {
+            MISE_AQUA_GITHUB_ATTESTATIONS: "false",
+            MISE_AQUA_COSIGN: "false",
+            MISE_AQUA_SLSA: "false",
+            MISE_AQUA_MINISIGN: "false",
+          }
         : {}),
       ...(githubToken === undefined ? {} : { MISE_GITHUB_TOKEN: githubToken }),
       // Shell greetings (doctor, update check) are tested on their own below.
