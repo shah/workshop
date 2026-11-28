@@ -56,8 +56,12 @@ jobs:
         run: |
           export HOME="$RUNNER_TEMP/diag-home" USERPROFILE="$RUNNER_TEMP/diag-home"
           mkdir -p "$HOME"
-          bun --no-env-file src/workshop.ts plan --json 2>&1 | head -40
-          echo "exit: ${PIPESTATUS[0]}"
+          w() { bun --no-env-file src/workshop.ts "$@"; }
+          echo "--- whoami piped"; w whoami --json 2>&1 | head -5; echo "exit ${PIPESTATUS[0]}"
+          echo "--- plan to a file"; w plan --json > "$RUNNER_TEMP/plan.json" 2> "$RUNNER_TEMP/plan.err"; echo "exit $?"; wc -c "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/plan.err"; head -c 600 "$RUNNER_TEMP/plan.err"
+          echo "--- plan piped to wc"; w plan --json 2>&1 | wc -c
+          echo "--- plan text piped"; w plan 2>&1 | head -5
+          echo "--- bun large output piped"; bun -e 'console.log("x".repeat(20000))' | wc -c
       - name: Self-test (plan, apply and every command, twice)
         run: bun run test
         shell: bash
