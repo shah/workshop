@@ -150,6 +150,9 @@ const durationPattern = /^[0-9]{1,4}(ms|s|m)$/;
 // The documents
 // ---------------------------------------------------------------------------
 
+export const targets = ["traefik", "caddy", "nginx", "tunnel"] as const;
+export type Target = (typeof targets)[number];
+
 export const schemes = ["http", "https", "h2c"] as const;
 export type Scheme = (typeof schemes)[number];
 
@@ -321,6 +324,8 @@ export interface Settings {
   readonly backendHost: string | undefined;
   /** Name of a serversTransport (defined elsewhere) for https backends. */
   readonly backendTransport: string | undefined;
+  /** What `sweep` prints and `write` writes: Traefik (default), Caddy, nginx or a Cloudflare Tunnel's ingress. */
+  readonly target: Target;
   readonly approvedMiddlewares: readonly string[];
   readonly ignorePorts: readonly number[];
   /** Only sockets owned by these users (names, or uids on Linux); empty means any. */
@@ -347,6 +352,7 @@ export const defaultSettings: Settings = {
   certResolver: undefined,
   backendHost: undefined,
   backendTransport: undefined,
+  target: "traefik",
   approvedMiddlewares: [],
   ignorePorts: [
     22, 25, 53, 110, 143, 389, 445, 587, 993, 995, 1433, 3306, 5432, 6379,
@@ -376,6 +382,7 @@ export const settingKinds: Readonly<Record<keyof Settings, Kind>> = {
   certResolver: "text",
   backendHost: "text",
   backendTransport: "text",
+  target: "text",
   approvedMiddlewares: "list",
   ignorePorts: "numbers",
   onlyUsers: "list",
@@ -517,6 +524,7 @@ export function decodeSettings(raw: unknown, base: Settings): Result<Settings> {
         tokenPattern,
         "is a serversTransport name",
       ) ?? base.backendTransport,
+    target: r.oneOf("target", targets, base.target),
     approvedMiddlewares:
       raw["approvedMiddlewares"] === undefined
         ? base.approvedMiddlewares
@@ -1288,6 +1296,184 @@ export function toDynamic(
 }
 
 // ---------------------------------------------------------------------------
+// JSON Schema: for services written in any language
+// ---------------------------------------------------------------------------
+
+const pattern = (
+  re: RegExp,
+): { readonly type: "string"; readonly pattern: string } => ({
+  type: "string",
+  pattern: re.source,
+});
+
+export const documentNames = ["traefik", "health", "index"] as const;
+export type DocumentName = (typeof documentNames)[number];
+
+/** JSON Schema (2020-12) for the three documents, built from the same patterns the decoders use. */
+export function documentSchemas(): Readonly<Record<DocumentName, unknown>> {
+  const list = (item: unknown): unknown => ({ type: "array", items: item });
+  const head = (title: string): Record<string, unknown> => ({
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    title,
+    type: "object",
+    additionalProperties: true,
+  });
+  return {
+    traefik: {
+      ...head("proxier traefik document"),
+      required: ["version", "name"],
+      properties: {
+        version: { const: 1 },
+        name: pattern(namePattern),
+        hosts: list(pattern(hostPattern)),
+        paths: list(pattern(pathPattern)),
+        scheme: { enum: [...schemes] },
+        stripPrefix: { type: "boolean" },
+        middlewares: list(pattern(tokenPattern)),
+        entryPoints: list(pattern(tokenPattern)),
+        tls: { type: "boolean" },
+        priority: { type: "integer", minimum: 0, maximum: 1_000_000 },
+      },
+    },
+    health: {
+      ...head("proxier health document"),
+      required: ["version", "path"],
+      properties: {
+        version: { const: 1 },
+        path: pattern(pathPattern),
+        interval: pattern(durationPattern),
+        timeout: pattern(durationPattern),
+        expect: { type: "integer", minimum: 100, maximum: 599 },
+        method: { enum: ["GET", "HEAD"] },
+      },
+    },
+    index: {
+      ...head("proxier index document"),
+      required: ["version"],
+      properties: {
+        version: { const: 1 },
+        name: pattern(namePattern),
+        documents: list(pattern(/^[a-z0-9][a-z0-9-]*$/)),
+      },
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Other targets: the same services, for other proxies
+// ---------------------------------------------------------------------------
+
+const backendOf = (s: Service, settings: Settings): string =>
+  `${urlHost(settings.backendHost ?? s.candidate.address)}:${s.candidate.port}`;
+
+/** Caddy's JSON configuration: one HTTP app with a route per service. Merge it with `caddy adapt` or POST it to /load. */
+export function toCaddy(
+  services: readonly Service[],
+  settings: Settings,
+): unknown {
+  const routes = services.map((s) => {
+    const match: Record<string, readonly string[]> = {
+      ...(s.hosts.length > 0 ? { host: s.hosts } : {}),
+      ...(s.traefik.paths.length > 0
+        ? {
+            path: s.traefik.paths.flatMap((p) =>
+              p.endsWith("/") ? [p, `${p}*`] : [p, `${p}/*`],
+            ),
+          }
+        : {}),
+    };
+    return {
+      "@id": s.name,
+      match: [match],
+      handle: [
+        ...(s.traefik.stripPrefix && s.traefik.paths.length > 0
+          ? [
+              {
+                handler: "rewrite",
+                strip_path_prefix: s.traefik.paths[0] ?? "",
+              },
+            ]
+          : []),
+        {
+          handler: "reverse_proxy",
+          upstreams: [{ dial: backendOf(s, settings) }],
+          ...(s.traefik.scheme === "https"
+            ? { transport: { protocol: "http", tls: {} } }
+            : s.traefik.scheme === "h2c"
+              ? { transport: { protocol: "http", versions: ["h2c"] } }
+              : {}),
+        },
+      ],
+      terminal: true,
+    };
+  });
+  return {
+    apps: { http: { servers: { proxier: { listen: [":443"], routes } } } },
+  };
+}
+
+/** nginx: an upstream and a server block per service. Include it from `http { ... }`. */
+export function toNginx(
+  services: readonly Service[],
+  settings: Settings,
+): string {
+  const scheme = (s: Service): string =>
+    s.traefik.scheme === "https" ? "https" : "http";
+  const blocks = services.map((s) => {
+    const names = s.hosts.length > 0 ? s.hosts.join(" ") : "_";
+    const locations = s.traefik.paths.length > 0 ? s.traefik.paths : ["/"];
+    const body = locations
+      .map((path) => {
+        const prefix = path.endsWith("/") ? path : `${path}/`;
+        const strip = s.traefik.stripPrefix && path !== "/";
+        return [
+          `    location ${strip ? prefix : path} {`,
+          `        proxy_pass ${scheme(s)}://${s.name}${strip ? "/" : ""};`,
+          "        proxy_set_header Host $host;",
+          "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+          "        proxy_http_version 1.1;",
+          "        proxy_set_header Upgrade $http_upgrade;",
+          '        proxy_set_header Connection "upgrade";',
+          "    }",
+        ].join("\n");
+      })
+      .join("\n");
+    return [
+      `upstream ${s.name} {`,
+      `    server ${backendOf(s, settings)};`,
+      "}",
+      "server {",
+      "    listen 80;",
+      `    server_name ${names};`,
+      body,
+      "}",
+    ].join("\n");
+  });
+  return `# Generated by proxier. Do not edit by hand.\n${blocks.join("\n\n")}\n`;
+}
+
+/** cloudflared's `ingress` list (JSON is valid YAML). Services are matched in order; the last rule is the required catch-all. */
+export function toTunnel(
+  services: readonly Service[],
+  settings: Settings,
+): unknown {
+  const rules = services.flatMap((s) => {
+    const paths = s.traefik.paths.length > 0 ? s.traefik.paths : [undefined];
+    const hosts = s.hosts.length > 0 ? s.hosts : [undefined];
+    return hosts.flatMap((hostname) =>
+      paths.map((path) => ({
+        ...(hostname === undefined ? {} : { hostname }),
+        ...(path === undefined
+          ? {}
+          : { path: `^${path.replace(/[.]/g, "\\.")}` }),
+        service: `${s.traefik.scheme === "https" ? "https" : "http"}://${backendOf(s, settings)}`,
+      })),
+    );
+  });
+  return { ingress: [...rules, { service: "http_status:404" }] };
+}
+
+// ---------------------------------------------------------------------------
 // Sweep
 // ---------------------------------------------------------------------------
 
@@ -1507,14 +1693,50 @@ export function startProvider(
 
 export const fileProviderName = "proxier.yml";
 
-/** Writes Traefik file-provider configuration (JSON is valid YAML). Replaces the file only when it changed. */
+/** The file `write` creates for a target. */
+export function fileNameFor(target: Target): string {
+  switch (target) {
+    case "traefik":
+      return fileProviderName;
+    case "caddy":
+      return "proxier.caddy.json";
+    case "nginx":
+      return "proxier.conf";
+    case "tunnel":
+      return "proxier.cloudflared.yml";
+    default:
+      return assertNever(target);
+  }
+}
+
+/** The configuration for a target, as the exact text of the file `write` creates. */
+export function renderTarget(
+  target: Target,
+  services: readonly Service[],
+  settings: Settings,
+): string {
+  switch (target) {
+    case "traefik":
+      return `${JSON.stringify(toDynamic(services, settings), null, 2)}\n`;
+    case "caddy":
+      return `${JSON.stringify(toCaddy(services, settings), null, 2)}\n`;
+    case "nginx":
+      return toNginx(services, settings);
+    case "tunnel":
+      return `${JSON.stringify(toTunnel(services, settings), null, 2)}\n`;
+    default:
+      return assertNever(target);
+  }
+}
+
+/** Writes the configuration for `settings.target` into a directory. Replaces the file only when it changed. */
 export function writeFileProvider(
   directory: string,
   result: Sweep,
   settings: Settings,
 ): Result<{ readonly path: string; readonly changed: boolean }> {
-  const path = join(resolve(directory), fileProviderName);
-  const text = `${JSON.stringify(toDynamic(result.services, settings), null, 2)}\n`;
+  const path = join(resolve(directory), fileNameFor(settings.target));
+  const text = renderTarget(settings.target, result.services, settings);
   try {
     if (existsSync(path) && readFileSync(path, "utf8") === text)
       return succeed({ path, changed: false });
@@ -1572,6 +1794,7 @@ export const commands = [
   "serve",
   "write",
   "config",
+  "schema",
   "help",
 ] as const;
 export type Command = (typeof commands)[number];
@@ -1585,12 +1808,13 @@ export const usage = `proxier ${proxierVersion}: services describe themselves, t
 
 Usage: proxier <command> [options]
 
-  sweep           print Traefik's dynamic configuration for what was found
+  sweep           print the configuration for --target (traefik, caddy, nginx or tunnel) for what was found
   status          list what was found and what was refused, and why
   health          check each found service with its health document
   serve           serve a Traefik HTTP provider (${defaultSettings.listen}${defaultSettings.providerPath})
-  write <dir>     write Traefik file-provider configuration (${fileProviderName}) into <dir>
+  write <dir>     write the configuration for --target (traefik: ${fileProviderName}) into <dir>
   config          print the settings in effect
+  schema [name]   print the JSON Schema of a document (traefik, health or index)
 
 Options (each is also PROXIER_<NAME> in the environment, and a key in --config):
   --config <file>   settings as JSON, or a .ts file with a default export
@@ -1661,6 +1885,16 @@ export async function runCli(
     case "config":
       print(settings);
       return 0;
+    case "schema": {
+      const which = parsed.positionals[1] ?? "traefik";
+      const name = documentNames.find((n) => n === which);
+      if (name === undefined) {
+        io.err(`proxier: schema is one of ${documentNames.join(", ")}\n`);
+        return 2;
+      }
+      print(documentSchemas()[name]);
+      return 0;
+    }
     case "serve": {
       const started = startProvider(settings, { env });
       if (!started.ok) {
@@ -1687,7 +1921,7 @@ export async function runCli(
         return 1;
       }
       if (command === "sweep") {
-        print(toDynamic(result.value.services, settings));
+        io.out(renderTarget(settings.target, result.value.services, settings));
         return 0;
       }
       if (command === "write") {

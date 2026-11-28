@@ -20,7 +20,7 @@ When `traefik` is on PATH, the `traefik` service is running, or a container name
 2. **Ask.** One GET per candidate for `<prefix>/index.json` and the documents it names: one second each by default (`probeTimeoutMs`), no redirects followed, a 16 KB cap, JSON content type required. Anything else is "not a service".
 3. **Decode.** Every field is checked by a typed decoder; host names, paths, middleware names and entry-point names are matched against strict patterns before they can reach a Traefik rule, so a document cannot inject rule syntax.
 4. **Apply policy.** Hosts must be inside `domains`; a service with no host gets `<name>.<first domain>`. Middlewares must be in `approvedMiddlewares` and entry points in `entryPoints`. The backend address always comes from the socket you found (or `backendHost`); a document can never change it or turn off TLS verification. Two services with the same name or the same host and path are both left out, and `status` says why.
-5. **Hand over.** `serve` answers Traefik's HTTP provider endpoint and keeps the last good configuration if a sweep fails. `write <dir>` writes `proxier.yml` for the file provider, replacing it only when it changed.
+5. **Hand over.** `serve` answers Traefik's HTTP provider endpoint and keeps the last good configuration if a sweep fails. `write <dir>` writes `proxier.yml` for Traefik's file provider, replacing it only when it changed. The same services can feed other proxies: `--target caddy` (Caddy JSON, `proxier.caddy.json`), `--target nginx` (upstream and server blocks, `proxier.conf`) and `--target tunnel` (a Cloudflare Tunnel `ingress` list, `proxier.cloudflared.yml`).
 
 `serve` listens on loopback unless `tokenEnv` names an environment variable holding a bearer token, and then checks it in constant time. proxier never writes a firewall rule and never touches Traefik's static configuration.
 
@@ -43,6 +43,7 @@ providers:
 - `workshop service sweep`: the Traefik dynamic configuration it would serve.
 - `workshop service health`: check every service with its health document; exits 1 if one fails.
 - `workshop service serve`: the HTTP provider. `workshop service write /etc/traefik/dynamic` is the file-provider alternative.
+- `workshop service schema traefik` (or `health`, `index`): the JSON Schema of a document, so a service written in any language can validate what it serves.
 - `workshop service config`: the settings in effect. Every setting is a flag (`--domains example.invalid`), an environment variable (`PROXIER_DOMAINS`), or a key in a JSON or TypeScript file given with `--config`.
 
 A service publishes itself like this (`example.invalid` is a placeholder):

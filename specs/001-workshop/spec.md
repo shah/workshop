@@ -420,6 +420,12 @@ run changes nothing.
   `<repo>.wt/`, and select for pruning only clean worktrees under
   `<repo>.wt/` whose work is on the remote. Its tests MUST use real git
   repositories.
+- **FR-090**: proxier MUST be able to emit its services for more than Traefik,
+  chosen by the `target` setting: Traefik (default), Caddy JSON, nginx
+  upstream and server blocks, or a Cloudflare Tunnel `ingress` list, each
+  built only from values the decoders validated. `write` MUST write a file
+  named for the target. `proxier schema <traefik|health|index>` MUST print a
+  JSON Schema built from the same patterns the decoders use.
 - **FR-078**: `workshop apply` MUST install `shop` as a second launcher
   (`shop.cmd` too on Windows) that behaves exactly like `workshop`, and
   `uninstall` MUST remove both. Documentation MUST name the command
@@ -662,6 +668,7 @@ run changes nothing.
 | FR-070 to FR-072       | Shahid N. Shah, direct statement, 2026-11-27 (a fish-like `cd` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")                                                                                                                                                            |
 | FR-073 to FR-075       | Shahid N. Shah, direct statements, 2026-11-27 (`workshop profile catalog`; a `profile.d/*.ts.md` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")                                     |
 | FR-076, FR-077         | Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")                                                                                                               |
+| FR-090                 | Shahid N. Shah, direct statement, 2026-11-28 (proxier emitting Caddy, nginx and Cloudflare Tunnel configuration, and a JSON Schema for the /.service documents, "all the 'Other changes worth making'")                                                                                                                           |
 | FR-089                 | Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as worktree handling out of the CLI, "all in that order")                                                                                                                                                                                             |
 | FR-088                 | Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as the document and ontology generator out of the repository tooling, "all in that order")                                                                                                                                                            |
 | FR-087                 | Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as detect-and-advise out of the CLI, "all in that order")                                                                                                                                                                                             |

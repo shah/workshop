@@ -20,6 +20,10 @@ const leaves = [
     "Serve a Traefik HTTP provider (loopback unless a bearer token is set)",
   ],
   ["write", "Write a Traefik file-provider file into a directory"],
+  [
+    "schema",
+    "Print the JSON Schema of a /.service document (traefik, health or index)",
+  ],
   ["config", "Print the proxier settings in effect"],
 ] as const;
 

@@ -30,6 +30,7 @@ export const commands = {
     serve: "run",
     write: "change",
     config: "query",
+    schema: "query",
   },
   activatesWhen:
     "traefik is on PATH, running as a service, or running as a container",
