@@ -376,6 +376,13 @@ SELECT) and refuse a second statement, dot-commands, statements that write
 or attach, extension loading, and the \`curl\` and \`curl_certificate\` tables.
 workshop MUST NOT load an osquery extension. \`audit\` MUST report checks it
 skipped, MUST exit 1 on a high finding, and \`config\` MUST only print.`),
+  fr("FR-086", `File convergence MUST live in \`src/lib/steps.ts\`: one file with
+no dependency on workshop, holding the closed union of file steps
+(\`directory\`, \`file\`, \`seed\`, \`block\`, \`json-fill\`, \`toml-fill\`, \`remove\`,
+\`download\`), planners that return only the steps that differ from disk, atomic
+writes that follow symlinks, SHA-256 verified downloads, and marked-block
+editing that refuses damaged markers. \`workshop apply\` MUST install
+\`src/lib/\` beside the CLI, and MUST NOT install test files.`),
   fr("FR-078", `\`workshop apply\` MUST install \`shop\` as a second launcher
 (\`shop.cmd\` too on Windows) that behaves exactly like \`workshop\`, and
 \`uninstall\` MUST remove both. Documentation MUST name the command
@@ -603,6 +610,7 @@ in their own private repositories.`,
       ["FR-070 to FR-072", `Shahid N. Shah, direct statement, 2026-11-27 (a fish-like \`cd\` selector, fish-like experience in other shells, the best history command; plan approved with "proceed")`],
       ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],
       ["FR-076, FR-077", `Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")`],
+      ["FR-086", `Shahid N. Shah, direct statement, 2026-11-28 (refactor reusable pieces such as the idempotent step engine out of the CLI, "all in that order")`],
       ["FR-081 to FR-085", `Shahid N. Shah, direct statements, 2026-11-28 (services publish \`/.service/traefik.ts.json\` and \`health.ts.json\`, \`.ts\` sources may compute from the environment; a single configurable \`proxier.ts\` anyone can include, Traefik as the HTTP provider; a \`service\` profile; plan approved with "add proxier and service profile")`],
       ["FR-078 to FR-080", `Shahid N. Shah, direct statements, 2026-11-28 (a fresh shah/workshop repository, the command renamed \`workshop\` with alias \`shop\`, all documents and the ontology generated from algebraically strongly typed TypeScript; plan approved with "proceed")`],
       ["FR-066 to FR-068", `Shahid N. Shah, direct statement, 2026-11-27 (anything Omarchy-specific from the earlier desktop-specific workshop goes to an \`omarchy-workstation\` profile in this repository)`],

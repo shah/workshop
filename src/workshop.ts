@@ -26,7 +26,6 @@ import {
   open as openFile,
   readFile,
   realpath,
-  rename,
   rm,
   stat,
   writeFile,
@@ -41,6 +40,20 @@ import {
   userInfo,
 } from "node:os";
 import { pathToFileURL } from "node:url";
+import {
+  applyFileStep,
+  exists,
+  fileMode,
+  planContent,
+  readText,
+  sha256Of,
+  stripBlocks,
+  upsertBlock,
+  writeAtomic,
+  type FileStep,
+} from "./lib/steps.ts";
+
+export { upsertBlock };
 import {
   basename,
   delimiter,
@@ -170,7 +183,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.2.0";
+export const cliVersion = "0.3.0";
 export const minimumBun = "1.4.0";
 /** The Oh My Posh release workshop installs when none is on PATH, by Bun-style target. */
 export const ohMyPosh = {
@@ -616,15 +629,6 @@ function member<const T extends readonly string[]>(
 function assertNever(value: never): never {
   throw new Error(`Unexpected value: ${JSON.stringify(value)}`);
 }
-async function exists(path: string): Promise<boolean> {
-  return lstat(path).then(
-    () => true,
-    () => false,
-  );
-}
-async function readText(path: string): Promise<string | undefined> {
-  return readFile(path, "utf8").catch(() => undefined);
-}
 const isWindows = process.platform === "win32";
 
 function versionAtLeast(actual: string, minimum: string): boolean {
@@ -675,64 +679,6 @@ function run(
     stderr: options.quiet ? "pipe" : "inherit",
   });
   return result.exitCode ?? 1;
-}
-
-/** Write a file atomically, following a symlink to its target so dotfile managers keep working. */
-async function writeAtomic(
-  path: string,
-  content: string | Uint8Array,
-  mode: number,
-): Promise<void> {
-  let target = path;
-  if (await exists(path)) target = await realpath(path);
-  await mkdir(dirname(target), { recursive: true });
-  const temporary = `${target}.workshop-${process.pid}.tmp`;
-  await writeFile(temporary, content, { mode });
-  if (!isWindows) await chmod(temporary, mode);
-  await rename(temporary, target);
-}
-
-async function fileMode(path: string): Promise<number | undefined> {
-  if (isWindows) return undefined;
-  return stat(path).then(
-    (s) => s.mode & 0o777,
-    () => undefined,
-  );
-}
-
-/** Insert or replace one marked block. Throws on damaged markers rather than guessing. */
-export function upsertBlock(
-  content: string,
-  begin: string,
-  end: string,
-  block: string,
-  within?: "object",
-): string {
-  const lines = content.split("\n");
-  const first = lines.indexOf(begin);
-  const last = lines.indexOf(end);
-  if (first === -1 && last === -1 && within === "object") {
-    // A JSON (or JSONC) object: the block goes just inside the opening brace.
-    const source = content.trim() === "" ? "{\n}\n" : content;
-    const open = source.indexOf("{");
-    if (open < 0 || !source.trimEnd().endsWith("}"))
-      throw new Error("Expected a JSON object to add a managed block to.");
-    return `${source.slice(0, open + 1)}\n${block}\n${source.slice(open + 1).replace(/^\r?\n/, "")}`;
-  }
-  if (first === -1 && last === -1) {
-    const separator = content === "" || content.endsWith("\n") ? "" : "\n";
-    return `${content}${separator}${block}\n`;
-  }
-  if (
-    first < 0 ||
-    last <= first ||
-    lines.lastIndexOf(begin) !== first ||
-    lines.lastIndexOf(end) !== last
-  )
-    throw new Error(
-      `Damaged managed block (${begin}). Fix it by hand, then re-run.`,
-    );
-  return [...lines.slice(0, first), block, ...lines.slice(last + 1)].join("\n");
 }
 
 function quotePosix(value: string): string {
@@ -2158,16 +2104,6 @@ export function poshTarget(
     : undefined;
 }
 
-async function sha256Of(path: string): Promise<string | undefined> {
-  try {
-    const hasher = new Bun.CryptoHasher("sha256");
-    hasher.update(await Bun.file(path).arrayBuffer());
-    return hasher.digest("hex");
-  } catch {
-    return undefined;
-  }
-}
-
 /** One download step for a pinned release file that is missing or not the pinned build. */
 async function planPinned(
   ctx: Context,
@@ -2377,136 +2313,28 @@ async function planTools(
   return { early, late };
 }
 
-/** Fetch a pinned file into the cache (reusing a verified copy), then install it. */
-async function download(
-  step: Extract<Step, { kind: "download" }>,
-): Promise<void> {
-  let bytes: Uint8Array | undefined;
-  if ((await sha256Of(step.cache)) === step.sha256)
-    bytes = new Uint8Array(await Bun.file(step.cache).arrayBuffer());
-  if (!bytes) {
-    const response = await fetch(step.url);
-    if (!response.ok)
-      throw new Error(
-        `${step.label}: download failed (HTTP ${response.status}).`,
-      );
-    bytes = new Uint8Array(await response.arrayBuffer());
-    const hasher = new Bun.CryptoHasher("sha256");
-    hasher.update(bytes);
-    if (hasher.digest("hex") !== step.sha256)
-      throw new Error(
-        `${step.label}: checksum mismatch; nothing was installed.`,
-      );
-    await writeAtomic(step.cache, bytes, 0o644);
-  }
-  await writeAtomic(step.path, bytes, step.mode);
-}
+export type ToolsStep = {
+  kind: "tools";
+  binary: string;
+  names: string[];
+  env: Record<string, string>;
+  cwd: string;
+  label: string;
+};
+export type CommandStep = {
+  kind: "command";
+  phase: "before-apply" | "after-apply";
+  run: string[];
+  unless: string[];
+  env: Record<string, string>;
+  cwd?: string;
+  path: string;
+  label: string;
+};
+/** Files are the step engine's (src/lib/steps.ts); tools and commands are workshop's. */
+export type Step = FileStep | ToolsStep | CommandStep;
 
-export type Step =
-  | { kind: "directory"; path: string; mode: number; label: string }
-  | {
-      kind: "file";
-      path: string;
-      content: string;
-      mode: number;
-      label: string;
-      create: boolean;
-    }
-  | {
-      kind: "seed";
-      path: string;
-      content: string;
-      mode: number;
-      label: string;
-      create: boolean;
-    }
-  | {
-      kind: "block";
-      path: string;
-      content: string;
-      mode: number;
-      label: string;
-      create: boolean;
-    }
-  | {
-      kind: "json-fill";
-      path: string;
-      content: string;
-      mode: number;
-      label: string;
-      create: boolean;
-    }
-  | {
-      kind: "toml-fill";
-      path: string;
-      content: string;
-      mode: number;
-      label: string;
-      create: boolean;
-    }
-  | { kind: "remove"; path: string; label: string }
-  | {
-      kind: "tools";
-      binary: string;
-      names: string[];
-      env: Record<string, string>;
-      cwd: string;
-      label: string;
-    }
-  | {
-      kind: "download";
-      url: string;
-      sha256: string;
-      cache: string;
-      path: string;
-      mode: number;
-      label: string;
-      create: boolean;
-    }
-  | {
-      kind: "command";
-      phase: "before-apply" | "after-apply";
-      run: string[];
-      unless: string[];
-      env: Record<string, string>;
-      cwd?: string;
-      path: string;
-      label: string;
-    };
-
-type ContentStep = Exclude<
-  Step,
-  { kind: "directory" | "remove" | "command" | "download" | "tools" }
->;
-
-async function contentStep<K extends ContentStep["kind"]>(
-  kind: K,
-  path: string,
-  content: string,
-  mode: number,
-  label: string,
-): Promise<Step[]> {
-  const current = await readText(path);
-  const currentMode = await fileMode(path);
-  const keepMode =
-    kind === "block" || kind === "json-fill" || kind === "toml-fill";
-  const wantedMode = keepMode && currentMode !== undefined ? currentMode : mode;
-  if (
-    current === content &&
-    (currentMode === undefined || currentMode === wantedMode)
-  )
-    return [];
-  return [
-    {
-      kind,
-      path,
-      content,
-      mode: wantedMode,
-      label,
-      create: current === undefined,
-    } as Step,
-  ];
-}
+const contentStep = planContent;
 
 const shellBegin = "# >>> workshop shell >>>";
 const shellEnd = "# <<< workshop shell <<<";
@@ -2952,34 +2780,39 @@ export async function plan(
           label: `retired repo profile ${file}`,
         });
   }
-  // Command modules profiles load lazily, beside profile.d so "../ext/x.ts" resolves.
-  const extSource = join(import.meta.dir, "ext");
-  const extTarget = join(ctx.dataDir, "ext");
-  if (resolve(extSource) !== resolve(extTarget)) {
-    const shippedExt = existsSyncDir(extSource)
-      ? readdirSync(extSource)
-          .filter((f) => f.endsWith(".ts"))
-          .sort()
+  // Command modules profiles load lazily, beside profile.d so "../ext/x.ts" resolves;
+  // lib holds the standalone engines the CLI itself imports ("./lib/x.ts").
+  for (const [folder, what] of [
+    ["ext", "profile command module"],
+    ["lib", "library module"],
+  ] as const) {
+    const from = join(import.meta.dir, folder);
+    const to = join(ctx.dataDir, folder);
+    if (resolve(from) === resolve(to)) continue;
+    const isModule = (f: string) =>
+      f.endsWith(".ts") && !f.endsWith(".test.ts");
+    const shippedFiles = existsSyncDir(from)
+      ? readdirSync(from).filter(isModule).sort()
       : [];
-    for (const file of shippedExt)
+    for (const file of shippedFiles)
       cli.push(
         ...(await contentStep(
           "file",
-          join(extTarget, file),
-          await readFile(join(extSource, file), "utf8"),
+          join(to, file),
+          await readFile(join(from, file), "utf8"),
           0o644,
-          `profile command module ${file}`,
+          `${what} ${file}`,
         )),
       );
-    const installedExt = existsSyncDir(extTarget)
-      ? readdirSync(extTarget).filter((f) => f.endsWith(".ts"))
+    const installedFiles = existsSyncDir(to)
+      ? readdirSync(to).filter(isModule)
       : [];
-    for (const file of installedExt)
-      if (!shippedExt.includes(file))
+    for (const file of installedFiles)
+      if (!shippedFiles.includes(file))
         cli.push({
           kind: "remove",
-          path: join(extTarget, file),
-          label: `retired profile command module ${file}`,
+          path: join(to, file),
+          label: `retired ${what} ${file}`,
         });
   }
   const tests = await readText(join(import.meta.dir, "workshop.selftest.ts"));
@@ -3282,26 +3115,18 @@ function existsSyncDir(path: string): boolean {
   }
 }
 
-async function applySteps(steps: readonly Step[]): Promise<void> {
+async function applyAll(steps: readonly Step[]): Promise<void> {
   for (const step of steps) {
     switch (step.kind) {
       case "directory":
-        await mkdir(step.path, { recursive: true, mode: step.mode });
-        if (!isWindows && step.mode === 0o700)
-          await chmod(step.path, step.mode);
-        break;
       case "file":
       case "seed":
       case "block":
       case "json-fill":
       case "toml-fill":
-        await writeAtomic(step.path, step.content, step.mode);
-        break;
       case "remove":
-        await rm(step.path, { force: true });
-        break;
       case "download":
-        await download(step);
+        await applyFileStep(step);
         break;
       case "tools": {
         const r = Bun.spawnSync([step.binary, "install"], {
@@ -5122,23 +4947,7 @@ export function stripManagedBlocks(content: string): {
   text: string;
   removed: number;
 } {
-  const lines = content.split("\n");
-  const kept: string[] = [];
-  let removed = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (managedBegin.test(line)) {
-      const end = line.replace(">>>", "<<<").replace(">>>", "<<<");
-      const last = lines.indexOf(end, i + 1);
-      if (last > i) {
-        i = last;
-        removed++;
-        continue;
-      }
-    }
-    kept.push(line);
-  }
-  return { text: kept.join("\n"), removed };
+  return stripBlocks(content, managedBegin);
 }
 
 async function planUninstall(ctx: Context, purge: boolean): Promise<Removal[]> {
@@ -8887,7 +8696,7 @@ export async function buildCli(
           if (clack.isCancel(ok) || !ok)
             throw new UsageError("Nothing was changed.");
         }
-        await applySteps(steps);
+        await applyAll(steps);
         if (o.json)
           console.log(
             JSON.stringify(
@@ -9035,7 +8844,7 @@ export async function buildCli(
     .description("Open the config in $VISUAL or $EDITOR, then check it")
     .action(async () => {
       await withLock(ctx, async () =>
-        applySteps(
+        applyAll(
           (await plan(ctx)).filter(
             (s) =>
               s.kind !== "tools" &&

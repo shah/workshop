@@ -23,7 +23,11 @@ Rules for a person or an AI agent changing anything in this repository.
   generated file; `bun run check` fails when one is stale. The model and the
   tools are strict TypeScript: no `any`, no `as` casts, tagged unions with
   exhaustive `switch` ending in `assertNever`.
-- Keep behavior in `src/workshop.ts` and the self-test in
+- Standalone engines live in `src/lib/` (`steps.ts`: plan and apply file
+  steps) and `src/ext/` (`proxier.ts`). Each is one file that imports nothing
+  from workshop, has a `*.test.ts` beside it, and is installed by `apply`
+  (tests are not). `bun run unit` runs them. Keep behavior in
+  `src/workshop.ts` and the self-test in
   `src/workshop.selftest.ts`. `install/bootstrap.sh` (POSIX `sh`) and
   `install/bootstrap.ps1` (Windows PowerShell 5.1 and PowerShell 7) stay
   thin: require git, get Bun, clone or fast-forward the shah/workshop

@@ -8,6 +8,6 @@
     "check": "bun --no-env-file tools/check.ts",
     "test": "bun --no-env-file src/workshop.ts test",
     "setup": "bun --no-env-file tools/setup.ts",
-    "unit": "bun test src/ext"
+    "unit": "bun test src"
   }
 }
