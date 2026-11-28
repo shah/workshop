@@ -349,8 +349,6 @@ else is generated at shell start:
 - `WORKSPACES_HOME`, exported only when unset.
 - Aliases (`ll`, `gs`, `gd`, `gds`, `gl` and your own) and a `mkcd`
   function, each defined only if you don't already have one by that name.
-- Wrapper functions for commands that have command-scoped secrets.
-- Shell-scoped secrets as exports.
 - The Oh My Posh prompt: the `oh-my-posh` on your PATH if you have one,
   otherwise the copy `apply` installed.
 
@@ -408,12 +406,11 @@ export const hooks = [
 - **Merge order**, later wins: built-in defaults, matching repository
   profiles, `workshop.conf.ts`, matching private profiles. Aliases and agents
   merge by key, `path` is concatenated without duplicates, repositories
-  merge by name. Secrets come only from `workshop.conf.ts`.
+  merge by name. Secrets live in one age-encrypted file that mise loads, not in any config.
 - **Hooks** are a `file` the profile owns, a marked `block` in a file you
   own, or a `command` that runs before or after apply only while its
   required `unless` check fails. A command gets a minimal environment plus
-  the variables it lists in `pass`, `set` and (private profiles only)
-  `secrets`.
+  the variables it lists in `pass` and `set`.
 - `workshop whoami` prints the facts selectors match against.
   `workshop plan --explain` shows which profiles match and which layer set
   each value. `workshop plan --as facts.json` plans as if on another machine.
@@ -533,7 +530,6 @@ export default {
   },
   prompt: { kind: "oh-my-posh" }, // or { kind: "none" }, or { kind: "oh-my-posh", theme: "~/my.omp.json" }
   agents: { claude: { kind: "defaults" }, codex: { kind: "off" } },
-  secrets,
   repositories,
 } satisfies WorkshopConfig;
 ```
@@ -546,15 +542,17 @@ secret values.
 ### Secrets
 
 ```sh
-workshop config set-secret OPENAI_API_KEY --scope command --commands codex
-workshop config set-secret GITHUB_TOKEN --scope shell
+workshop config set-secret OPENAI_API_KEY
+workshop apply        # once, so mise loads the secrets file in new shells
 ```
 
 The value is read without echo (or from `--stdin`) and never appears in a
-command line. A **command** secret reaches only the listed commands, through
-`workshop exec <command>` or the wrapper function `workshop shell` defines for
-it. A **shell** secret is also exported into every interactive shell. Setting
-the same value again changes nothing.
+command line. It is stored in `$XDG_CONFIG_HOME/workshop/secrets.env.json`,
+encrypted to an age key that `workshop` makes at `$XDG_CONFIG_HOME/mise/age.txt`
+(mise's default key path). mise decrypts it itself and exports every name into
+the shells it activates, with `redact = true` so mise tasks print
+`[redacted]` for the values. Setting the same value again changes nothing.
+There are no per-command secrets; use `mise.toml` tasks for that.
 
 ## Git checkouts
 
@@ -594,7 +592,6 @@ the bootstrap and `workshop git clone workshop` put it in
 | `workshop vscode [--yes] [--json]`                                          | Fill VS Code settings (fill-only), list extensions. Present where VS Code is (a profile command).  |
 | `workshop wt new\|ls\|prune`                                                | Git worktrees next to the repository, one per branch.                                              |
 | `workshop shell <shell> [--greet]`                                          | Print init code for bash, zsh, fish or pwsh.                                                       |
-| `workshop exec <command> [args]`                                            | Run a command with its command-scoped secrets.                                                     |
 | `workshop config path\|check\|edit\|set-secret`                             | Manage the private config.                                                                         |
 | `workshop git root\|add\|list\|path\|clone\|update\|remove`                 | Manage checkouts.                                                                                  |
 | `workshop ssh <subcommand>`                                                 | SSH keys, key copying and hosts (see above).                                                       |

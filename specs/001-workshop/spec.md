@@ -37,8 +37,7 @@ This is not an implementation plan.
 - Q: System packages? → A: Detect and advise only; never install.
 - Q: Private config? → A: Typed, under strict `$XDG` paths, never in the
   repository.
-- Q: Secrets? → A: Command-scoped by default; a secret marked
-  `scope: "shell"` is also exported into interactive shells.
+- Q: Secrets? → A: (2026-11-28) One age-encrypted SOPS file that mise loads and redacts; no command scope.
 - Q: Git checkout registry? → A: Keep it. The root is `$WORKSPACES_HOME`,
   defaulting to `~/workspaces`, or `~/Work` on Omarchy.
 - Q: Claude Code and Codex user defaults? → A: Keep.
@@ -129,23 +128,20 @@ run changes nothing.
    file holds exactly one workshop block.
 4. **Given** the workshop block is deleted from a startup file, **when** a
    new shell starts, **then** nothing from the Workshop loads in it.
-5. **Given** a command-scoped secret for `codex`, **when** `codex` runs
-   through `workshop exec` or the generated wrapper, **then** it sees the
-   secret, and no other process does.
-6. **Given** a registered repository, **when** `workshop git clone --all`
+5. **Given** a registered repository, **when** `workshop git clone --all`
    and `workshop git update --all` run twice, **then** the second runs
    report it present and up to date.
-7. **Given** `workshop update` and the installed commit is current,
+6. **Given** `workshop update` and the installed commit is current,
    **when** it runs, **then** it reports up to date and changes nothing.
-8. **Given** this repository, **when** `bun run check` runs, **then** it
+7. **Given** this repository, **when** `bun run check` runs, **then** it
    passes only if every generated file is current and the ontology parses.
-9. **Given** a fresh Debian 13 account with no `oh-my-posh`, **when** the
+8. **Given** a fresh Debian 13 account with no `oh-my-posh`, **when** the
    bootstrap runs and a new shell opens, **then** the workshop prompt shows,
    shah/workshop is at `~/workspaces/github.com/shah/workshop`, and that first
    shell prints `workshop doctor` once.
-10. **Given** profiles in both profile.d directories, **when**
-    `workshop plan --explain` runs, **then** it lists which profiles match
-    this machine and which layer set each overridden value.
+9. **Given** profiles in both profile.d directories, **when**
+   `workshop plan --explain` runs, **then** it lists which profiles match
+   this machine and which layer set each overridden value.
 
 ### Edge cases
 
@@ -201,15 +197,15 @@ run changes nothing.
   output at shell start.
 - **FR-011**: `workshop shell` MUST support bash, zsh, fish and pwsh, MUST
   NOT override an existing alias or function of the same name, and MUST
-  NOT output command-scoped secret values.
+  NOT output secret values.
 - **FR-012**: The prompt MUST be Oh My Posh with the bundled theme by
   default, loaded only when `oh-my-posh` is installed.
 
 ### Secrets, checkouts, agents, updates
 
-- **FR-013**: A secret MUST be command-scoped unless the config marks it
-  `scope: "shell"`. Secret values MUST NOT appear in command lines,
-  diagnostics or `config check` output.
+- **FR-013**: `workshop config set-secret` MUST store the value age-encrypted in a
+  SOPS file that mise loads with `redact = true`. Secret values MUST NOT appear
+  in command lines, diagnostics, shell init code or `config check` output.
 - **FR-014**: Registered checkouts MUST default to
   `$WORKSPACES_HOME/<host>/<owner>/<repo>`; `$WORKSPACES_HOME` MUST default
   to `~/workspaces`, or `~/Work` on Omarchy.
@@ -530,9 +526,9 @@ run changes nothing.
   that is not group- or world-writable.
 - **FR-019**: Layers MUST merge in this order, later winning: built-in
   defaults, matching repository profiles, `workshop.conf.ts`, matching
-  private profiles. Secrets MUST come only from `workshop.conf.ts`.
-- **FR-020**: `hostname` and `machine` selectors, and secrets in hook
-  environments, MUST be refused in repository profiles.
+  private profiles. Secrets MUST NOT be a config setting.
+- **FR-020**: `hostname` and `machine` selectors MUST be refused in repository
+  profiles.
 - **FR-021**: A `command` hook MUST declare `unless`; it MUST run only while
   `unless` fails, and apply MUST fail if `unless` still fails after it runs.
   Its child gets a minimal environment plus the variables it lists.
@@ -627,7 +623,7 @@ run changes nothing.
 ### Model of record
 
 - **FR-017**: `ontology/workshop.ttl` MUST state the Workshop's version,
-  commands and their effects, platforms, shells, secret scopes, step kinds,
+  commands and their effects, platforms, shells, step kinds,
   selector and hook kinds, repository profiles, package managers, pinned
   dependencies and binaries, XDG paths, update-check interval and pinned Bun
   version. It MUST be generated from the code (`tools/ontology.ts`), and

@@ -71,6 +71,23 @@ SHIM
       echo "stub: installed $name" >&2
     done
     ;;
+  exec)
+    # Stands in for sops and age: "encrypts" by tagging, so the flow can be tested.
+    shift
+    while [ "$1" != "--" ]; do shift; done
+    shift
+    case "$1" in
+      age-keygen)
+        if [ "$2" = "-o" ]; then printf '# public key: age1stubkey\nAGE-SECRET-KEY-STUB\n' > "$3"; else echo age1stubkey; fi
+        ;;
+      sops)
+        case "$2" in
+          decrypt) eval "last=\${$#}"; sed -e 's/"sops":.*//' "$last" ;;
+          encrypt) cat; ;;
+        esac
+        ;;
+    esac
+    ;;
   trust)
     echo "$*" >> "$state/trust.log"
     ;;
@@ -478,28 +495,19 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     await writeFile(config, configBefore);
     await rm(join(home, "notes"), { recursive: true, force: true });
 
-    // Secrets.
+    // Secrets: one age-encrypted file that mise loads (the real round trip is in mise-real.yml).
     const s1 = cli(
-      [
-        "config",
-        "set-secret",
-        "DEMO_CMD_TOKEN",
-        "--scope",
-        "command",
-        "--commands",
-        "bun",
-        "--stdin",
-      ],
-      "cmd-secret-value\n",
+      ["config", "set-secret", "DEMO_TOKEN", "--stdin"],
+      "secret-value\n",
     );
     check(
-      "set-secret declares a command secret",
+      "set-secret saves a secret",
       s1.code === 0 && s1.out.includes("Saved"),
       s1.out + s1.err,
     );
     const s2 = cli(
-      ["config", "set-secret", "DEMO_CMD_TOKEN", "--stdin"],
-      "cmd-secret-value\n",
+      ["config", "set-secret", "DEMO_TOKEN", "--stdin"],
+      "secret-value\n",
     );
     check(
       "set-secret with the same value changes nothing",
@@ -507,51 +515,43 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       s2.out + s2.err,
     );
     const s3 = cli(
-      [
-        "config",
-        "set-secret",
-        "DEMO_SHELL_TOKEN",
-        "--scope",
-        "shell",
-        "--stdin",
-      ],
-      "shell-secret-value",
+      ["config", "set-secret", "OTHER_TOKEN", "--stdin"],
+      "another-value",
     );
-    check("set-secret declares a shell secret", s3.code === 0, s3.out + s3.err);
-    const summary = json<{ secrets: { command: number; shell: number } }>(
+    check("set-secret adds a second secret", s3.code === 0, s3.out + s3.err);
+    const summary = json<{ secrets: number }>(
       cli(["config", "check", "--json"]),
     );
     check(
       "config check counts secrets without values",
-      summary?.secrets.command === 1 && summary?.secrets.shell === 1,
+      summary?.secrets === 2,
+      JSON.stringify(summary),
     );
-    const checkOut = cli(["config", "check"]);
     check(
       "config check never prints values",
-      !checkOut.out.includes("secret-value"),
+      !cli(["config", "check"]).out.includes("secret-value"),
+    );
+    const applied = cli(["apply", "--yes"]);
+    const miseToml = await readFile(
+      join(home, ".config", "mise", "conf.d", "workshop.toml"),
+      "utf8",
+    ).catch(() => "");
+    check(
+      "apply points mise at the secrets file with redact on",
+      applied.code === 0 &&
+        miseToml.includes("_.file") &&
+        miseToml.includes("secrets.env.json") &&
+        miseToml.includes("redact = true"),
+      applied.out + applied.err + miseToml,
     );
     check(
-      "apply after secrets still has no changes",
+      "apply again has no changes",
       cli(["apply", "--yes"]).out.includes("No changes needed."),
     );
-
-    const viaExec = cli([
-      "exec",
-      "bun",
-      "-e",
-      "console.log(process.env.DEMO_CMD_TOKEN ?? 'unset')",
-    ]);
     check(
-      "exec injects command-scoped secret",
-      viaExec.out.trim() === "cmd-secret-value",
-      viaExec.out + viaExec.err,
+      "no shell init code carries a secret value",
+      !cli(["shell", "bash"]).out.includes("secret-value"),
     );
-    const direct = sh([
-      bun,
-      "-e",
-      "console.log(process.env.DEMO_CMD_TOKEN ?? 'unset')",
-    ]);
-    check("secret absent outside exec", direct.out.trim() === "unset");
 
     // Shell emit.
     for (const shell of ["bash", "zsh", "fish", "pwsh"]) {
@@ -565,15 +565,6 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       check(
         `shell ${shell}: exports WORKSPACES_HOME`,
         a.out.includes("WORKSPACES_HOME"),
-      );
-      check(
-        `shell ${shell}: shell secret exported, command secret not`,
-        a.out.includes("shell-secret-value") &&
-          !a.out.includes("cmd-secret-value"),
-      );
-      check(
-        `shell ${shell}: wraps commands that have secrets`,
-        /\bbun\b.*exec bun/.test(a.out),
       );
       check(`shell ${shell}: user alias present`, a.out.includes("echo hello"));
       const syntax: Record<string, string[] | undefined> = {
@@ -602,28 +593,27 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
 
     // Each real shell, started interactively in the temporary HOME, loads its
     // one startup entry and gets the helpers, exports and secret wrapper.
-    const probe = "console.log(process.env.DEMO_CMD_TOKEN)";
     const live: Record<string, string[]> = {
       bash: [
         "bash",
         "-ic",
-        `echo "MKCD=$(type -t mkcd)"; echo "GS=$(type -t gs)"; echo "WS=$WORKSPACES_HOME"; echo "TOKEN=$DEMO_SHELL_TOKEN"; echo "CMD=$(bun -e '${probe}')"; echo "MISE=$MISE_STUB_ACTIVE"; echo "OS=$LC_WORKSHOP_OS"`,
+        `echo "MKCD=$(type -t mkcd)"; echo "GS=$(type -t gs)"; echo "WS=$WORKSPACES_HOME"; echo "MISE=$MISE_STUB_ACTIVE"; echo "OS=$LC_WORKSHOP_OS"`,
       ],
       zsh: [
         "zsh",
         "-ic",
-        `echo "MKCD=\${$(whence -w mkcd)#*: }"; echo "GS=\${$(whence -w gs)#*: }"; echo "WS=$WORKSPACES_HOME"; echo "TOKEN=$DEMO_SHELL_TOKEN"; echo "CMD=$(bun -e '${probe}')"; echo "MISE=$MISE_STUB_ACTIVE"; echo "OS=$LC_WORKSHOP_OS"`,
+        `echo "MKCD=\${$(whence -w mkcd)#*: }"; echo "GS=\${$(whence -w gs)#*: }"; echo "WS=$WORKSPACES_HOME"; echo "MISE=$MISE_STUB_ACTIVE"; echo "OS=$LC_WORKSHOP_OS"`,
       ],
       fish: [
         "fish",
         "-ic",
-        `echo MKCD=(type -t mkcd); echo GS=(type -t gs); echo WS=$WORKSPACES_HOME; echo TOKEN=$DEMO_SHELL_TOKEN; echo CMD=(bun -e '${probe}'); echo MISE=$MISE_STUB_ACTIVE; echo OS=$LC_WORKSHOP_OS`,
+        `echo MKCD=(type -t mkcd); echo GS=(type -t gs); echo WS=$WORKSPACES_HOME; echo MISE=$MISE_STUB_ACTIVE; echo OS=$LC_WORKSHOP_OS`,
       ],
       pwsh: [
         "pwsh",
         "-NoLogo",
         "-Command",
-        `"MKCD=" + (Get-Command mkcd).CommandType; "GS=" + (Get-Command gs).CommandType; "WS=" + $env:WORKSPACES_HOME; "TOKEN=" + $env:DEMO_SHELL_TOKEN; "CMD=" + (bun -e '${probe}'); "MISE=" + $env:MISE_STUB_ACTIVE; "OS=" + $env:LC_WORKSHOP_OS`,
+        `"MKCD=" + (Get-Command mkcd).CommandType; "GS=" + (Get-Command gs).CommandType; "WS=" + $env:WORKSPACES_HOME; "MISE=" + $env:MISE_STUB_ACTIVE; "OS=" + $env:LC_WORKSHOP_OS`,
       ],
     };
     for (const [shell, argv] of Object.entries(live)) {
@@ -634,8 +624,6 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         /MKCD=function/i.test(r.out) &&
           /GS=(alias|function)/i.test(r.out) &&
           r.out.includes(`WS=${join(home, "workspaces")}`) &&
-          r.out.includes("TOKEN=shell-secret-value") &&
-          r.out.includes("CMD=cmd-secret-value") &&
           r.out.includes("MISE=1") &&
           r.out.includes(
             `OS=${process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux"}`,
@@ -4186,9 +4174,9 @@ export const hooks = [
   {
     kind: "command",
     phase: "after-apply",
-    run: ["sh", "-c", 'printf "%s|%s|%s|%s\\\\n" "$PASSED" "$SETV" "$DEMO_CMD_TOKEN" "\${NOT_PASSED-unset}" >> "$HOME/hook.log"; touch "$HOME/hook.done"'],
+    run: ["sh", "-c", 'printf "%s|%s|%s\\\\n" "$PASSED" "$SETV" "\${NOT_PASSED-unset}" >> "$HOME/hook.log"; touch "$HOME/hook.done"'],
     unless: ["test", "-f", ${JSON.stringify(join(home, "hook.done"))}],
-    env: { pass: ["PASSED"], set: { SETV: "literal" }, secrets: ["DEMO_CMD_TOKEN"] },
+    env: { pass: ["PASSED"], set: { SETV: "literal" } },
   },
 ] satisfies Hook[];
 `,
@@ -4210,8 +4198,8 @@ export const hooks = [
       check("private profile hooks apply", h1.code === 0, h1.out + h1.err);
       const log1 = existsSync(hookLog) ? await readFile(hookLog, "utf8") : "";
       check(
-        "command hook env: pass, set and secret reach it; others don't",
-        log1 === "parent|literal|cmd-secret-value|unset\n",
+        "command hook env: pass and set reach it; others don't",
+        log1 === "parent|literal|unset\n",
         log1,
       );
       check(

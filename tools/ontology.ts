@@ -29,7 +29,6 @@ import {
   pathText,
   platformText,
   privateOnlySelectors,
-  secretScopeText,
   selectorKindText,
   shellText,
   stepKindText,
@@ -47,7 +46,6 @@ export const classes = [
   "Command",
   "Platform",
   "ShellTarget",
-  "SecretScope",
   "StepKind",
   "SelectorKind",
   "HookKind",
@@ -77,7 +75,6 @@ export const properties = [
   "theme",
   "supportsPlatform",
   "emitsFor",
-  "secretScope",
   "makesStep",
   "selectsBy",
   "hooksWith",
@@ -186,11 +183,6 @@ export async function buildOntology(root: string): Promise<Entity[]> {
   const shellEntities = ws.shells.map((name) => {
     const e = entry("ShellTarget", `shell-${name}`, name);
     b.note(e, shellText[name]);
-    return e;
-  });
-  const scopeEntities = ws.secretScopes.map((name) => {
-    const e = entry("SecretScope", `scope-${name}`, name);
-    b.note(e, secretScopeText[name]);
     return e;
   });
   const stepEntities = ws.stepKinds.map((name) => {
@@ -302,7 +294,6 @@ export async function buildOntology(root: string): Promise<Entity[]> {
   b.add(toolkit, "theme", iri(theme.id));
   link("supportsPlatform", platformEntities);
   link("emitsFor", shellEntities);
-  link("secretScope", scopeEntities);
   link("makesStep", stepEntities);
   link("selectsBy", selectorEntities);
   link("hooksWith", hookEntities);

@@ -33,8 +33,7 @@ emits for bash, zsh, fish and PowerShell (\`pwsh\`).`,
     "Q: System packages? → A: Detect and advise only; never install.",
     `Q: Private config? → A: Typed, under strict \`$XDG\` paths, never in the
 repository.`,
-    `Q: Secrets? → A: Command-scoped by default; a secret marked
-\`scope: "shell"\` is also exported into interactive shells.`,
+    `Q: Secrets? → A: (2026-11-28) One age-encrypted SOPS file that mise loads and redacts; no command scope.`,
     `Q: Git checkout registry? → A: Keep it. The root is \`$WORKSPACES_HOME\`,
 defaulting to \`~/workspaces\`, or \`~/Work\` on Omarchy.`,
     "Q: Claude Code and Codex user defaults? → A: Keep.",
@@ -123,9 +122,6 @@ runs any number of times, **then** that content is unchanged and the
 file holds exactly one workshop block.`,
     `**Given** the workshop block is deleted from a startup file, **when** a
 new shell starts, **then** nothing from the Workshop loads in it.`,
-    `**Given** a command-scoped secret for \`codex\`, **when** \`codex\` runs
-through \`workshop exec\` or the generated wrapper, **then** it sees the
-secret, and no other process does.`,
     `**Given** a registered repository, **when** \`workshop git clone --all\`
 and \`workshop git update --all\` run twice, **then** the second runs
 report it present and up to date.`,
@@ -187,13 +183,13 @@ evaluates \`workshop shell <shell>\`; everything else MUST come from that
 output at shell start.`),
   fr("FR-011", `\`workshop shell\` MUST support bash, zsh, fish and pwsh, MUST
 NOT override an existing alias or function of the same name, and MUST
-NOT output command-scoped secret values.`),
+NOT output secret values.`),
   fr("FR-012", `The prompt MUST be Oh My Posh with the bundled theme by
 default, loaded only when \`oh-my-posh\` is installed.`),
   h(3, "Secrets, checkouts, agents, updates"),
-  fr("FR-013", `A secret MUST be command-scoped unless the config marks it
-\`scope: "shell"\`. Secret values MUST NOT appear in command lines,
-diagnostics or \`config check\` output.`),
+  fr("FR-013", `\`workshop config set-secret\` MUST store the value age-encrypted in a
+SOPS file that mise loads with \`redact = true\`. Secret values MUST NOT appear
+in command lines, diagnostics, shell init code or \`config check\` output.`),
   fr("FR-014", `Registered checkouts MUST default to
 \`$WORKSPACES_HOME/<host>/<owner>/<repo>\`; \`$WORKSPACES_HOME\` MUST default
 to \`~/workspaces\`, or \`~/Work\` on Omarchy.`),
@@ -512,9 +508,9 @@ MUST be refused. A private profile MUST be a regular file the user owns
 that is not group- or world-writable.`),
   fr("FR-019", `Layers MUST merge in this order, later winning: built-in
 defaults, matching repository profiles, \`workshop.conf.ts\`, matching
-private profiles. Secrets MUST come only from \`workshop.conf.ts\`.`),
-  fr("FR-020", `\`hostname\` and \`machine\` selectors, and secrets in hook
-environments, MUST be refused in repository profiles.`),
+private profiles. Secrets MUST NOT be a config setting.`),
+  fr("FR-020", `\`hostname\` and \`machine\` selectors MUST be refused in repository
+profiles.`),
   fr("FR-021", `A \`command\` hook MUST declare \`unless\`; it MUST run only while
 \`unless\` fails, and apply MUST fail if \`unless\` still fails after it runs.
 Its child gets a minimal environment plus the variables it lists.`),
@@ -597,7 +593,7 @@ untrusted again (mise's rule). Shells started by an agent MUST set
 the mise config files that apply here and whether mise trusts them.`),
   h(3, "Model of record"),
   fr("FR-017", `\`ontology/workshop.ttl\` MUST state the Workshop's version,
-commands and their effects, platforms, shells, secret scopes, step kinds,
+commands and their effects, platforms, shells, step kinds,
 selector and hook kinds, repository profiles, package managers, pinned
 dependencies and binaries, XDG paths, update-check interval and pinned Bun
 version. It MUST be generated from the code (\`tools/ontology.ts\`), and

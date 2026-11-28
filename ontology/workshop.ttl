@@ -14,7 +14,6 @@ ws:Theme a rdfs:Class .
 ws:Command a rdfs:Class .
 ws:Platform a rdfs:Class .
 ws:ShellTarget a rdfs:Class .
-ws:SecretScope a rdfs:Class .
 ws:StepKind a rdfs:Class .
 ws:SelectorKind a rdfs:Class .
 ws:HookKind a rdfs:Class .
@@ -39,7 +38,6 @@ ws:bootstrap a rdf:Property .
 ws:theme a rdf:Property .
 ws:supportsPlatform a rdf:Property .
 ws:emitsFor a rdf:Property .
-ws:secretScope a rdf:Property .
 ws:makesStep a rdf:Property .
 ws:selectsBy a rdf:Property .
 ws:hooksWith a rdf:Property .
@@ -92,8 +90,6 @@ ws:workshop a ws:Toolkit ;
     ws:emitsFor ws:shell-zsh ;
     ws:emitsFor ws:shell-fish ;
     ws:emitsFor ws:shell-pwsh ;
-    ws:secretScope ws:scope-command ;
-    ws:secretScope ws:scope-shell ;
     ws:makesStep ws:step-directory ;
     ws:makesStep ws:step-file ;
     ws:makesStep ws:step-seed ;
@@ -181,7 +177,6 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-context ;
     ws:hasCommand ws:cmd-commands ;
     ws:hasCommand ws:cmd-shell ;
-    ws:hasCommand ws:cmd-exec ;
     ws:hasCommand ws:cmd-config-path ;
     ws:hasCommand ws:cmd-config-check ;
     ws:hasCommand ws:cmd-config-edit ;
@@ -269,10 +264,6 @@ ws:cmd-shell a ws:Command ;
     ws:name "shell" ;
     ws:effect "emit" ;
     rdfs:comment "Print init code for one shell. With --greet (what startup files pass), also run doctor on the first shell of each version and the hourly background update check." .
-ws:cmd-exec a ws:Command ;
-    ws:name "exec" ;
-    ws:effect "emit" ;
-    rdfs:comment "Run a command with its command-scoped secrets." .
 ws:cmd-config-path a ws:Command ;
     ws:name "config path" ;
     ws:effect "query" .
@@ -456,13 +447,6 @@ ws:shell-fish a ws:ShellTarget ;
     ws:name "fish" .
 ws:shell-pwsh a ws:ShellTarget ;
     ws:name "pwsh" .
-
-ws:scope-command a ws:SecretScope ;
-    ws:name "command" ;
-    rdfs:comment "Reaches only the listed commands, through workshop exec or its wrapper function." .
-ws:scope-shell a ws:SecretScope ;
-    ws:name "shell" ;
-    rdfs:comment "Also exported into every interactive shell." .
 
 ws:step-directory a ws:StepKind ;
     ws:name "directory" .

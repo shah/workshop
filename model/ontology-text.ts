@@ -7,7 +7,6 @@ import type {
   CommandName,
   PackageManager,
   Platform,
-  SecretScope,
   Shell,
   StepKind,
   hookKinds,
@@ -28,7 +27,6 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
     "One call that says where you are: OS, shell, tools, git state, profiles, sandbox, problems. --json for agents.",
   shell:
     "Print init code for one shell. With --greet (what startup files pass), also run doctor on the first shell of each version and the hourly background update check.",
-  exec: "Run a command with its command-scoped secrets.",
   "config path": null,
   "config check": null,
   "config edit": null,
@@ -95,12 +93,6 @@ export const platformText: Readonly<Record<Platform, string | null>> = {
   wsl: "Windows Subsystem for Linux",
   macos: "macOS",
   windows: "Windows 11 and later",
-};
-
-export const secretScopeText: Readonly<Record<SecretScope, string | null>> = {
-  command:
-    "Reaches only the listed commands, through workshop exec or its wrapper function.",
-  shell: "Also exported into every interactive shell.",
 };
 
 export const stepKindText: Readonly<Record<StepKind, string | null>> = {

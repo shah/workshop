@@ -69,7 +69,7 @@ Rules for a person or an AI agent changing anything in this repository.
   (a command group whose code lives in `src/ext/` and loads lazily; keep
   the profile file thin). A `service` selector is allowed only on a
   commands-only profile, never alongside `config` or `hooks`. Never use
-  `hostname` or `machine` selectors, or `env.secrets`, here: they belong in
+  `hostname` or `machine` selectors here: they belong in
   the private profile.d. The ontology lists every file as a `ws:Profile`
   with its top-level selector kind, read from the file itself.
 - Runtime state lives in `$XDG_STATE_HOME/workshop/state.json`, typed by
@@ -165,7 +165,7 @@ Rules for a person or an AI agent changing anything in this repository.
 
 When bash, zsh, fish or pwsh is installed, the self-test starts it
 interactively in the temporary HOME and checks that its startup entry
-loads the helpers, exports and secret wrapper. With `pwsh` it also runs
+loads the helpers and exports. With `pwsh` it also runs
 `install/bootstrap.ps1` twice (and with `--remote`, `irm | iex` twice). Native
 Windows paths (`workshop.cmd`, user PATH, Windows PowerShell 5.1) still need
 a real Windows 11 machine when they change.
