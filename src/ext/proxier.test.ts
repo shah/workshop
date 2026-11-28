@@ -784,7 +784,9 @@ describe("other targets", () => {
   test("nginx: an upstream and a server per service, stripping the prefix with a trailing slash", () => {
     const text = toNginx(services, settings);
     expect(text).toContain("listen 80 default_server;");
-    expect(text.indexOf("default_server")).toBeLessThan(text.indexOf("upstream"));
+    expect(text.indexOf("default_server")).toBeLessThan(
+      text.indexOf("upstream"),
+    );
     expect(text).toContain("upstream api {\n    server 10.0.0.5:8080;\n}");
     expect(text).toContain("server_name a.x.invalid;");
     expect(text).toContain("location /v1/ {\n        proxy_pass http://api/;");

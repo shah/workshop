@@ -126,6 +126,13 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     const candidate = join(dirname(dirname(git)), "bin", "sh.exe");
     return existsSync(candidate) ? candidate : undefined;
   }
+  // The self-test itself runs `sh` in places; Git for Windows has one.
+  if (process.platform === "win32" && !Bun.which("sh")) {
+    const gitSh = gitShell();
+    if (gitSh !== undefined)
+      process.env["PATH"] =
+        `${process.env["PATH"] ?? ""}${delimiter}${dirname(gitSh)}`;
+  }
   const baseEnv = (home: string): Record<string, string> => {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
