@@ -276,7 +276,7 @@ Your startup file gets exactly one marked block that runs
 `workshop shell <bash|zsh|fish|pwsh>` and evaluates what it prints. Everything
 else is generated at shell start:
 
-- PATH entries for `~/.local/bin`, `~/.bun/bin` and your configured `path`,
+- PATH entries for `~/.local/bin` and your configured `path` (Bun and the other tools come through mise),
   added only when missing.
 - `WORKSPACES_HOME`, exported only when unset.
 - Aliases (`ll`, `gs`, `gd`, `gds`, `gl` and your own) and a `mkcd`

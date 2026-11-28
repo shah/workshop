@@ -3193,10 +3193,8 @@ export function shellOps(
   fonts?: FontWord,
 ): ShellOp[] {
   const ops: ShellOp[] = [];
-  const bunBin = join(ctx.env["BUN_INSTALL"] || join(ctx.home, ".bun"), "bin");
   for (const directory of [
     ...(config.path ?? []).map((p) => expandHome(ctx, p)).reverse(),
-    bunBin,
     ctx.binDir,
   ])
     ops.push({ kind: "path", directory });
@@ -4857,7 +4855,12 @@ async function uninstall(
   if (!options.purge && existsSync(ctx.configDir))
     left.push("your private config: workshop uninstall --yes --purge");
   left.push(
-    "Bun (~/.bun) and the tools mise installed (~/.local/share/mise), which other programs may use",
+    "the tools mise installed for you (Bun, Oh My Posh, gh, ripgrep and the rest, in ~/.local/share/mise). Choose what goes with mise, before you uninstall if mise is workshop's own copy:",
+    "    mise ls                  what is installed",
+    "    mise uninstall <tool>    remove one, for example: mise uninstall atuin",
+    "    mise prune               remove versions nothing uses any more",
+    "    mise implode --dry-run   preview removing mise and everything it installed",
+    "  A Bun in ~/.bun came from bun.sh (an earlier install), not from mise: rm -rf ~/.bun",
     "SSH host entries and keys in ~/.ssh, and Claude Code or Codex settings that workshop filled in",
   );
   console.log("Left in place on purpose:");
@@ -5811,10 +5814,6 @@ async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
       await patchState(ctx, (st) => ({ ...st, doctorRanFor: cliVersion }));
       // The shell is about to get these PATH entries from the init code it
       // evaluates, so doctor sees the PATH the user will actually have.
-      const bunBin = join(
-        ctx.env["BUN_INSTALL"] || join(ctx.home, ".bun"),
-        "bin",
-      );
       const color =
         !!process.stderr.isTTY &&
         !ctx.env["NO_COLOR"] &&
@@ -5822,7 +5821,7 @@ async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
       const r = Bun.spawnSync([...self, "doctor"], {
         env: {
           ...ctx.env,
-          PATH: [ctx.binDir, bunBin, ctx.env["PATH"] ?? ""].join(delimiter),
+          PATH: [ctx.binDir, ctx.env["PATH"] ?? ""].join(delimiter),
           ...(color ? { WORKSHOP_COLOR: "1", FORCE_COLOR: "1" } : {}),
         },
         stdin: "ignore",
