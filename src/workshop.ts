@@ -2345,7 +2345,7 @@ export async function plan(
   await directory(ctx.profileDir, 0o700, "private profile.d");
   await directory(ctx.dataDir, 0o755, "installed CLI directory");
   await directory(ctx.stateDir, 0o755, "state directory");
-  await directory(ctx.cacheDir, 0o755, "download cache");
+  await directory(ctx.cacheDir, 0o755, "cache directory");
   await directory(ctx.binDir, 0o755, "user bin directory");
   await directory(workspacesRoot(ctx, config), 0o755, "workspaces root");
 
@@ -4802,7 +4802,7 @@ async function planUninstall(ctx: Context, purge: boolean): Promise<Removal[]> {
     [ctx.miseToolsFile, "mise tool list"],
     [ctx.dataDir, "installed CLI, theme and mise"],
     [ctx.stateDir, "state and install receipt"],
-    [ctx.cacheDir, "download cache"],
+    [ctx.cacheDir, "cache directory"],
   ];
   if (purge)
     files.push([
@@ -7384,7 +7384,7 @@ function describeStep(ctx: Context, step: Step): string {
     case "tools":
       return `install ${step.label}: ${step.names.join(", ")} [tools]`;
     case "command":
-      return `run ${step.label}: ${step.run.join(" ")} (because \`${step.unless.join(" ")}\` fails) [command]`;
+      return `run ${step.label} [command]`;
     case "file":
     case "seed":
     case "block":

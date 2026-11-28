@@ -145,7 +145,7 @@ ensure_bun() {
   say "installing the latest Bun with mise"
   hint=
   [ -f /etc/alpine-release ] && hint=" (on Alpine, first: apk add libstdc++ libgcc)"
-  "$MISE" install bun@latest >&2 || die "mise could not install Bun$hint"
+  "$MISE" exec bun@latest -- bun --version >/dev/null || die "mise could not install Bun$hint"
   RUN_BUN="$MISE exec bun@latest -- bun"
 }
 

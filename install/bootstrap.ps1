@@ -98,7 +98,7 @@
     if ($found -and (Test-BunVersion $found.Source)) { return @($found.Source) }
     $mise = Install-Mise
     Say "installing the latest Bun with mise"
-    & $mise install bun@latest
+    & $mise exec bun@latest -- bun --version | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "mise could not install Bun." }
     return @($mise, 'exec', 'bun@latest', '--', 'bun')
   }
