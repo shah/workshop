@@ -26,7 +26,8 @@ exhaustive \`switch\` ending in \`assertNever\`.`,
     `The document, sync and Turtle engine is \`packages/docgen\`; \`tools/gen.ts\`
 and \`tools/ontology.ts\` only say what to generate, and \`model/doc.ts\` just
 re-exports the algebra. Standalone engines live in \`src/lib/\` (\`steps.ts\`: plan and apply file
-steps; \`advisor.ts\`: detect the machine, advise installs) and \`src/ext/\` (\`proxier.ts\`). Each is one file that imports nothing
+steps; \`advisor.ts\`: detect the machine, advise installs;
+\`worktrees.ts\`: git worktrees for parallel work) and \`src/ext/\` (\`proxier.ts\`). Each is one file that imports nothing
 from workshop, has a \`*.test.ts\` beside it, and is installed by \`apply\`
 (tests are not). \`bun run unit\` runs them. Keep behavior in
 \`src/workshop.ts\` and the self-test in

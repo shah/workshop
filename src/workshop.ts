@@ -53,6 +53,15 @@ import {
   type FileStep,
 } from "./lib/steps.ts";
 import {
+  ensureWorktree as ensureWorktreeIn,
+  listWorktrees,
+  locate,
+  pruneCandidates,
+  pruneRecords,
+  removeWorktree,
+  type Worktree,
+} from "./lib/worktrees.ts";
+import {
   advise,
   installCommand as advisorInstall,
   managerFor,
@@ -202,7 +211,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.5.0";
+export const cliVersion = "0.6.0";
 export const minimumBun = "1.4.0";
 /** The Oh My Posh release workshop installs when none is on PATH, by Bun-style target. */
 export const ohMyPosh = {
@@ -5309,132 +5318,36 @@ async function agentStart(
 // wt: git worktrees for parallel work (agents especially), next to the repo
 // ---------------------------------------------------------------------------
 
-export type Worktree = {
-  path: string;
-  branch?: string;
-  head: string;
-  main: boolean;
-  dirty: boolean;
-  /** "gone" when the remote branch was deleted (merged PRs); "merged" when it is an ancestor of the default branch. */
-  stale?: "gone" | "merged";
-};
+export type { Worktree };
 
-/** The repository root that owns `cwd` (even from inside one of its worktrees) and where its worktrees live. */
-function worktreeHome(cwd: string): { root: string; base: string } {
-  const common = git(
-    cwd,
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-common-dir",
-  );
-  if (!common)
-    throw new UsageError("Not inside a git repository. cd into one first.");
-  const root = basename(common) === ".git" ? dirname(common) : common;
-  return { root, base: `${root}.wt` };
-}
-
-function defaultRef(root: string): string {
-  const origin = git(
-    root,
-    "symbolic-ref",
-    "--quiet",
-    "--short",
-    "refs/remotes/origin/HEAD",
-  );
-  if (origin) return origin;
-  for (const name of ["main", "master"])
-    if (git(root, "rev-parse", "--verify", "--quiet", name)) return name;
-  return "HEAD";
-}
-
-export function listWorktrees(root: string): Worktree[] {
-  const text = git(root, "worktree", "list", "--porcelain") ?? "";
-  const gone = new Set(
-    (
-      git(
-        root,
-        "for-each-ref",
-        "--format=%(refname:short) %(upstream:track)",
-        "refs/heads",
-      ) ?? ""
-    )
-      .split("\n")
-      .filter((l) => l.endsWith("[gone]"))
-      .map((l) => l.split(" ")[0]!),
-  );
-  const base = defaultRef(root);
-  const baseTip = git(root, "rev-parse", base);
-  const found: Worktree[] = [];
-  for (const block of text.split("\n\n").filter(Boolean)) {
-    const field = (key: string) =>
-      block
-        .split("\n")
-        .find((l) => l.startsWith(`${key} `))
-        ?.slice(key.length + 1);
-    const path = field("worktree");
-    if (!path || block.includes("\nbare")) continue;
-    const branch = field("branch")?.replace(/^refs\/heads\//, "");
-    const head = field("HEAD") ?? "";
-    const tree: Worktree = {
-      path,
-      ...(branch ? { branch } : {}),
-      head: head.slice(0, 12),
-      main: found.length === 0,
-      dirty: !!git(path, "status", "--porcelain"),
-    };
-    if (branch && !tree.main) {
-      if (gone.has(branch)) tree.stale = "gone";
-      else if (
-        head !== baseTip &&
-        run(["git", "-C", root, "merge-base", "--is-ancestor", head, base], {
-          quiet: true,
-        }) === 0
-      )
-        tree.stale = "merged";
-    }
-    found.push(tree);
-  }
-  return found;
-}
-
-/** The worktree for a branch, created from `from` (or the default branch) when it doesn't exist. */
+/** The worktree for a branch, created when it doesn't exist (src/lib/worktrees.ts). */
 function ensureWorktree(
   ctx: Context,
   branch: string,
   from?: string,
 ): { path: string; created: boolean } {
-  const { root, base } = worktreeHome(process.cwd());
-  if (
-    run(["git", "check-ref-format", "--branch", branch], { quiet: true }) !== 0
-  )
-    throw new UsageError(`${branch} is not a valid branch name.`);
-  const existing = listWorktrees(root).find((w) => w.branch === branch);
-  const path = existing?.path ?? join(base, branch.replaceAll("/", "-"));
-  if (!existing) {
-    const exists = !!git(
-      root,
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      `refs/heads/${branch}`,
-    );
-    const args = exists
-      ? ["worktree", "add", "--quiet", path, branch]
-      : [
-          "worktree",
-          "add",
-          "--quiet",
-          "-b",
-          branch,
-          path,
-          from ?? defaultRef(root),
-        ];
-    if (run(["git", "-C", root, ...args], { quiet: true }) !== 0)
+  const made = ensureWorktreeIn(process.cwd(), branch, from);
+  if (made.ok) return made.value;
+  switch (made.error.kind) {
+    case "not-a-repository":
+      throw new UsageError("Not inside a git repository. cd into one first.");
+    case "bad-branch":
+      throw new UsageError(`${branch} is not a valid branch name.`);
+    case "add-failed":
       throw new Error(
-        `git worktree add failed for ${branch}. Is ${tilde(ctx, path)} in the way?`,
+        `git worktree add failed for ${branch}. Is ${tilde(ctx, made.error.path)} in the way?`,
       );
+    default:
+      return assertNever(made.error);
   }
-  return { path, created: !existing };
+}
+
+/** The repository that owns the current folder, or a usage error. */
+function worktreeHome(cwd: string): { root: string; base: string } {
+  const home = locate(cwd);
+  if (!home.ok)
+    throw new UsageError("Not inside a git repository. cd into one first.");
+  return home.value;
 }
 
 async function worktreeNew(
@@ -5482,16 +5395,10 @@ async function worktreePrune(
   options: { yes: boolean; merged: boolean },
 ): Promise<void> {
   const { root, base } = worktreeHome(process.cwd());
-  const victims = listWorktrees(root).filter(
-    (w) =>
-      !w.main &&
-      !w.dirty &&
-      w.path.startsWith(base + sep) &&
-      (w.stale === "gone" || (options.merged && w.stale === "merged")),
-  );
+  const victims = pruneCandidates(root, base, { merged: options.merged });
   if (!victims.length) {
     say("No worktrees to prune. No changes needed.", "success");
-    run(["git", "-C", root, "worktree", "prune"], { quiet: true });
+    pruneRecords(root);
     return;
   }
   say(
@@ -5511,28 +5418,10 @@ async function worktreePrune(
     );
     return;
   }
-  for (const w of victims) {
-    if (
-      run(["git", "-C", root, "worktree", "remove", w.path], {
-        quiet: true,
-      }) !== 0
-    ) {
+  for (const w of victims)
+    if (!removeWorktree(root, w))
       say(`Could not remove ${tilde(ctx, w.path)}; left in place.`, "error");
-      continue;
-    }
-    run(
-      [
-        "git",
-        "-C",
-        root,
-        "branch",
-        w.stale === "gone" ? "-D" : "-d",
-        w.branch!,
-      ],
-      { quiet: true },
-    );
-  }
-  run(["git", "-C", root, "worktree", "prune"], { quiet: true });
+  pruneRecords(root);
   say("Pruned.", "success");
 }
 
