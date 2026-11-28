@@ -498,10 +498,10 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     {
       const intelMac = mod
         .wantedTools({ tools: mod.defaultTools }, "darwin", "x64")
-        .map(([name]) => name);
+        .map(([name]: [string, string]) => name);
       const linux = mod
         .wantedTools({ tools: mod.defaultTools }, "linux", "x64")
-        .map(([name]) => name);
+        .map(([name]: [string, string]) => name);
       check(
         "Atuin is left out only where mise has no build (Intel macOS)",
         !intelMac.includes("atuin") &&
