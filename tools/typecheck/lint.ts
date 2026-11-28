@@ -72,7 +72,7 @@ function total(paths: string[]): Counts {
 
 const problems: string[] = [];
 
-for (const dir of ["model", "tools", "packages"]) {
+for (const dir of ["model", "tools", "packages", "bin"]) {
   for (const path of files(join(root, dir))) {
     const c = count(path);
     const found = Object.entries(c).filter(([, n]) => n > 0);

@@ -22,7 +22,7 @@ import {
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serviceDocs } from "../../src/ext/proxier.ts";
+import { serviceDocs } from "../../bin/proxier.ts";
 
 const mode = process.argv[2] ?? "";
 const modes = ["traefik", "traefik-file", "caddy", "nginx"] as const;
@@ -142,7 +142,7 @@ const proxierEnv = {
 const proxier = [
   "bun",
   "--no-env-file",
-  join(import.meta.dir, "../../src/ext/proxier.ts"),
+  join(import.meta.dir, "../../bin/proxier.ts"),
 ];
 
 /** Asynchronous on purpose: the demo service lives in this process and must answer proxier's probes. */

@@ -1,39 +1,103 @@
 #!/usr/bin/env -S bun --no-env-file
 /**
- * proxier: services describe themselves, the reverse proxy follows.
+ * # proxier: services describe themselves, the reverse proxy follows
  *
- * One file, no dependencies, for Bun. Copy it into any project.
+ * One file, no dependencies, for Bun (1.4+). Copy it into any project.
  *
- * The convention. A service that serves these documents under `/.service/`
- * is picked up by anything that follows it, with no registration:
+ * ## What it is for
  *
- *   /.service/index.json        optional: { version: 1, name?, documents: ["traefik", "health"] }
- *   /.service/traefik.ts.json   what a reverse proxy needs (hosts, paths, scheme, ...)
- *   /.service/traefik.ts        the same document as typed TypeScript source (for people)
- *   /.service/health.ts.json    how to check the service (path, interval, expected status)
- *   /.service/health.ts
+ * You run services on a machine (a web app on 3000, an API on 8080). You want a
+ * reverse proxy (Traefik, Caddy, nginx or a Cloudflare Tunnel) to publish them
+ * under names, without editing the proxy's configuration each time. proxier
+ * inverts that: each service says what it needs, proxier finds the services and
+ * writes the proxy's configuration, and the owner's policy decides what is
+ * allowed.
+ *
+ * ## The convention
+ *
+ * A service that serves these documents under `/.service/` is picked up by
+ * anything that follows the convention, with no registration:
+ *
+ *     /.service/index.json        optional: { version: 1, name?, documents: ["traefik", "health"] }
+ *     /.service/traefik.ts.json   what a reverse proxy needs (hosts, paths, scheme, ...)
+ *     /.service/traefik.ts        the same document as typed TypeScript source (for people)
+ *     /.service/health.ts.json    how to check the service (path, interval, expected status)
+ *     /.service/health.ts
  *
  * A `.ts` document is code the service runs in its own process, so it can
  * compute its values from the environment; `serviceDocs` below serves both
  * forms. proxier reads only the `.json` and never executes anything it
- * fetches. Every name in the convention (prefix, document names, suffixes)
- * is a setting.
+ * fetches. Every name in the convention (prefix, document names, suffixes) is a
+ * setting.
  *
- * Three parts:
+ * ## The service side (add it to your app)
+ *
+ *     import { serviceDocs } from "./proxier.ts";
+ *     const docs = serviceDocs({
+ *       traefik: { name: "api", hosts: ["api.example.org"] },
+ *       sources: { traefik: import.meta.path },
+ *     });
+ *     Bun.serve({ fetch: (req) => docs(req) ?? myApp(req) });
+ *
+ * `bun proxier.ts schema traefik|health|index` prints the JSON Schema of each
+ * document, for editors and for other languages.
+ *
+ * ## The proxy side (run it where the proxy is)
+ *
+ *     bun proxier.ts status          what was found, what was refused, and why
+ *     bun proxier.ts sweep           print the configuration for the target proxy
+ *     bun proxier.ts health          check every service with its health document (exit 1 if one fails)
+ *     bun proxier.ts serve           serve it as a Traefik HTTP provider (loopback unless a bearer token is set)
+ *     bun proxier.ts write <dir>     write it as files into <dir> (a file provider)
+ *     bun proxier.ts config          print the settings in effect
+ *
+ * Three parts do the work:
  *   1. serviceDocs()   the service side: a request handler for the documents
  *   2. sweep()         discovery: listening sockets (and declared services) are
  *                      probed with one GET each, the documents decoded and the
  *                      owner's policy applied (domains, middlewares, entry points)
  *   3. serve()/write() a Traefik HTTP provider endpoint, or file-provider output
  *
- * CLI: bun proxier.ts sweep | health | serve | write <dir> | config | status
+ * ## Targets
  *
- * Rules it keeps: it never executes fetched code, never changes the backend
- * address or TLS verification on a document's say-so, refuses anything the
- * owner did not approve (middlewares, entry points, hosts outside `domains`),
- * leaves out both sides of a name or route collision, serves only the last
- * good configuration, and binds to loopback unless told otherwise. It does
- * not touch a firewall and never writes into Traefik's own configuration.
+ * The `target` setting chooses what to emit: `traefik` (dynamic YAML, or the
+ * HTTP provider), `caddy` (JSON), `nginx` (an include file) or `tunnel`
+ * (a Cloudflare Tunnel ingress list). The output is checked against the real
+ * programs in CI (`tools/e2e/real.ts`, `.github/workflows/real.yml`).
+ *
+ * ## Settings
+ *
+ * Every setting is a flag (`--listen 127.0.0.1:8199`) or an environment
+ * variable (`PROXIER_LISTEN`), or a key in a `--config <file>` (JSON, or a `.ts`
+ * file with a default export): `prefix`, `traefikDoc`, `healthDoc`, `indexDoc`,
+ * `suffix`, `listen`, `providerPath`, `pollSeconds`, `probeTimeoutMs`,
+ * `maxBytes`, `domains`, `entryPoints`, `defaultEntryPoints`, `certResolver`,
+ * `backendHost`, `backendTransport`, `target`, `approvedMiddlewares`,
+ * `ignorePorts`, `onlyUsers`, `tokenEnv` and `declared`. `bun proxier.ts
+ * config` prints them all with their values. Nothing is read from a file you
+ * did not name.
+ *
+ * ## The owner's policy
+ *
+ * A service may ask; the owner decides. Hosts outside `domains` are refused,
+ * as are middlewares not in `approvedMiddlewares` and entry points not in
+ * `entryPoints`. Well-known service ports (ssh, mail, databases) are never
+ * probed (`ignorePorts`), and `onlyUsers` limits discovery to sockets owned by
+ * given users.
+ *
+ * ## Rules it keeps
+ *
+ * It never executes fetched code, never changes the backend address or TLS
+ * verification on a document's say-so, refuses anything the owner did not
+ * approve, leaves out both sides of a name or route collision, serves only the
+ * last good configuration, and binds to loopback unless told otherwise. It
+ * does not touch a firewall and never writes into Traefik's own configuration.
+ *
+ * ## Tests
+ *
+ * `bun test bin` runs the parsers, the policy, live services, the provider and
+ * the CLI. `bun tools/e2e/real.ts <traefik|caddy|nginx>` runs the output through
+ * the real program.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import {

@@ -13,14 +13,7 @@ export const shippedProfiles = [
   "30-macos",
   "30-windows",
   "30-wsl",
-  "age",
-  "efss",
-  "ollama",
   "omarchy-workstation",
-  "osquery",
-  "service",
-  "share",
-  "vscode",
 ] as const;
 
 export type ProfileId = (typeof shippedProfiles)[number];

@@ -27,7 +27,7 @@ exhaustive \`switch\` ending in \`assertNever\`.`,
 and \`tools/ontology.ts\` only say what to generate, and \`model/doc.ts\` just
 re-exports the algebra. Standalone engines live in \`src/lib/\` (\`steps.ts\`: plan and apply file
 steps; \`advisor.ts\`: detect the machine, advise installs;
-\`worktrees.ts\`: git worktrees for parallel work; \`ssh.ts\`: keys, session and sshd parsing; \`mcp.ts\`; \`pins.ts\`) and \`src/ext/\` (\`proxier.ts\`). Each is one file that imports nothing
+\`worktrees.ts\`: git worktrees for parallel work; \`ssh.ts\`: keys, session and sshd parsing; \`mcp.ts\`; \`pins.ts\`) (and \`bin/proxier.ts\`, a standalone tool with its own tests). Each is one file that imports nothing
 from workshop, has a \`*.test.ts\` beside it, and is installed by \`apply\`
 (tests are not). \`bun run unit\` runs them. Keep behavior in
 \`src/workshop.ts\` and the self-test in
@@ -113,14 +113,9 @@ from its environment (\`baseEnv\`); keep that list in step with
 it can't parse as strict JSON. \`workshop wt prune\` only removes clean
 worktrees under \`<repo>.wt/\` whose remote branch is gone (or, with
 \`--merged\`, that are merged).`,
-    `\`workshop efss\` never handles a secret: sign-in is rclone's, \`--set\` refuses
-secret-looking keys, \`connect\` refuses under an agent, and \`push\` sends
-only with \`--yes\` (never from an agent) and deletes only with \`--max-delete\`.`,
-    `\`workshop share\` only reads and prints. Never make it write a service's
-configuration, and keep \`print\` refusing a subnet that isn't private.`,
-    `\`signin\`, \`vault\` and \`ollama pull\` involve things only the owner can do:
+    `\`signin\`, \`config set-secret\` and \`agent start\` involve things only the owner can do:
 never read a token, never accept or store a passphrase, and keep refusing
-an agent where the owner must type (\`vault\`, \`ollama pull\`, \`agent start\`).`,
+an agent where the owner must type.`,
     `\`omarchy-workstation\` may only hold what any Omarchy owner could use:
 no work accounts, tenants or private URLs, and no default-browser change
 (that is a private profile). Keep its hooks idempotent.`,
@@ -129,16 +124,12 @@ load for an agent, never run \`atuin login\` or \`register\`, and fill Atuin's
 config only where unset. Atuin loads after fzf so Ctrl-R stays Atuin's.
 zsh plugin and ble.sh paths live in \`zshPlugins\` and \`bleFiles\`; the shell
 init and \`doctor\` share them.`,
-    `\`workshop osquery\` is read-only. Keep \`guardSql\` strict (one SELECT; no
-dot-commands, writes, attach or extensions; no \`curl\` tables), never load an
-extension, and never write osquery's configuration (\`config\` prints).
-osquery is not a default tool and workshop never installs it.`,
-    `\`src/ext/proxier.ts\` stays one file with no imports beyond \`node:\` and
+    `\`bin/proxier.ts\` stays one file with no imports beyond \`node:\` and
 Bun, and never imports workshop. It never executes fetched code, never lets a
 document set the backend address or TLS verification, builds Traefik rules
 only from regex-validated values, and leaves out both sides of any name or
 route collision. Keep \`serve\` on loopback unless a token is set. Its tests
-(\`src/ext/proxier.test.ts\`) run on every CI operating system.`,
+(\`bin/proxier.test.ts\`) run on every CI operating system.`,
     `A new \`src/profile.d/<name>.ts\` needs an \`about\` export, its name in
 \`shippedProfiles\` (\`model/guide.ts\`) and a guide, \`model/guides/<name>.ts\`,
 registered in \`model/guides/index.ts\` (the type requires all seven

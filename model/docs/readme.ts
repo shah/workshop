@@ -20,16 +20,15 @@ generated from the typed model in \`model/\`; see
   p("Windows 11+ (PowerShell):"),
   code("powershell", "irm https://raw.githubusercontent.com/shah/workshop/main/install/bootstrap.ps1 | iex"),
   p(`From a checkout, run \`sh install/bootstrap.sh\` or \`.\\install\\bootstrap.ps1\`.`),
-  p(`The bootstrap needs \`git\` (required, no fallback), \`curl\` or \`wget\`, and
-\`unzip\` (macOS and Linux) or the tools that ship with Windows. If one is
+  p(`The bootstrap needs \`git\` (required, no fallback), \`curl\` or \`wget\` (macOS and Linux) or the tools that ship with Windows. If one is
 missing it prints the install command for your distribution (for example
 \`sudo apt-get update && sudo apt-get install -y git\` on Debian, \`su -c '…'\`
 when you have no \`sudo\`, \`winget install --id Git.Git -e\` on Windows,
 \`xcode-select --install\` on macOS). It:`),
   ol(
     `Uses Bun 1.4 or newer if you have it. Otherwise it downloads the pinned
-Bun 1.4.4 release for your OS and CPU, checks its SHA-256, and installs
-it to \`~/.bun\`.`,
+mise 2026.11.14 release for your OS and CPU, checks its SHA-256, installs it
+under \`$XDG_DATA_HOME/workshop/bin/\`, and has mise install Bun 1.4.4.`,
     `Clones shah/workshop to \`$WORKSPACES_HOME/github.com/shah/workshop\` (\`~/Work\` on
 Omarchy, else \`~/workspaces\`), or fast-forwards it when it is clean and
 on \`main\`. \`$WORKSHOP_REF\` checks out a branch, tag or commit instead. It
@@ -41,8 +40,8 @@ distribution and package manager.`,
   ),
   p(`Open a new shell afterwards. The first interactive shell runs
 \`workshop doctor\` once. workshop never installs system packages; the only
-binaries it installs itself are pinned, checksummed user-space releases
-(Bun from the bootstrap, Oh My Posh from \`apply\`).`),
+binary it downloads itself is the pinned, checksummed mise from the bootstrap;
+mise installs everything else (Bun, Oh My Posh, your tools) into your account.`),
   h(2, `What \`apply\` sets up`),
   table(
     ["What", "Where"],
@@ -50,12 +49,10 @@ binaries it installs itself are pinned, checksummed user-space releases
       ["The CLI and its launcher", `\`$XDG_DATA_HOME/workshop/\`, \`~/.local/bin/workshop\` (plus \`workshop.cmd\` on Windows)`],
       ["Private typed config (mode 0600, never in Git)", `\`$XDG_CONFIG_HOME/workshop/workshop.conf.ts\` and its generated \`workshop.auto.d.ts\``],
       ["Oh My Posh theme", `\`$XDG_DATA_HOME/workshop/workshop.omp.json\`, from [\`src/workshop.omp.json\`](src/workshop.omp.json) (the coach theme, unmodified)`],
-      ["Oh My Posh 33.4.1, only if none is on PATH", `\`$XDG_DATA_HOME/workshop/bin/oh-my-posh\`, SHA-256 checked (turn off with \`prompt: { kind: "oh-my-posh", install: false }\`)`],
-      ["mise 2026.11.14, only if none is on PATH", `\`$XDG_DATA_HOME/workshop/bin/mise\`, SHA-256 checked (see [Developer tools](#developer-tools-mise))`],
-      ["Your developer tools", `\`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\`, installed by \`mise install\` as the last step`],
+      ["Your developer tools, Bun and Oh My Posh 33.4.1 (pinned)", `\`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\`, installed by \`mise install\` as the last step (mise 2026.11.14 itself comes from the bootstrap, \`$XDG_DATA_HOME/workshop/bin/mise\`, SHA-256 checked; see [Developer tools](#developer-tools-mise))`],
       ["Profiles from this repository", `\`$XDG_DATA_HOME/workshop/profile.d/\`, from [\`src/profile.d/\`](src/profile.d/)`],
       [`Install receipt, lock and \`state.json\``, `\`$XDG_STATE_HOME/workshop/\``],
-      ["Download cache", `\`$XDG_CACHE_HOME/workshop/\``],
+      ["Bootstrap download cache", `\`$XDG_CACHE_HOME/workshop/\``],
       ["Workspaces root and this repository's checkout", `\`$WORKSPACES_HOME\`, default \`~/workspaces\` (\`~/Work\` on Omarchy); \`workshop git clone shah\``],
       ["One marked startup block per shell", `\`~/.bashrc\`, \`\${ZDOTDIR:-~}/.zshrc\`, your PowerShell profile, and \`$XDG_CONFIG_HOME/fish/conf.d/workshop.fish\``],
       ["Claude Code and Codex user defaults", `Fills only unset keys in \`~/.claude/settings.json\` and \`~/.codex/config.toml\`, plus a short guidance block`],
@@ -67,11 +64,11 @@ macOS and Windows: an unset or relative \`XDG_*\` variable falls back to
 \`~/Library\` or \`%APPDATA%\`.`),
   h(2, "Developer tools (mise)"),
   p(`[mise](https://mise.jdx.dev) is on by default. It installs developer tools
-into your account (no \`sudo\`) and keeps them current, on every OS. \`apply\`
-installs mise if it is missing, writes the tool list to
+into your account (no \`sudo\`) and keeps them current, on every OS. The bootstrap
+installs mise; \`apply\` writes the tool list to
 \`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\` (your own \`config.toml\` wins), and
 runs \`mise install\`. It fails loudly if a tool is still missing.`),
-  p(`Default tools: \`gh\`, \`ripgrep\`, \`fd\`, \`bat\`, \`fzf\`, \`eza\`, \`zoxide\` and
+  p(`Default tools: Bun and Oh My Posh (pinned), \`gh\`, \`ripgrep\`, \`fd\`, \`bat\`, \`fzf\`, \`eza\`, \`zoxide\` and
 \`atuin\`. \`workshop shell\` activates mise, so a project's own \`mise.toml\` just
 works. Change the list in your private config:`),
   code("ts", `export default {
@@ -80,7 +77,7 @@ works. Change the list in your private config:`),
 };`),
   p(`\`bwrap\` and \`socat\` (needed by Claude Code's sandbox) are system packages, so
 \`workshop doctor\` advises them for your distribution instead. mise is
-not yet tested on native Windows.`),
+tested on native Windows 11 (x64 and Arm) by the real-mise CI workflow.`),
   h(3, `\`eza\`: \`ls\` and \`tree\` with colors and icons`),
   p(`\`eza\` is the maintained fork of \`exa\`, so \`exa\` is an alias for it. When it is
 installed, \`ls\`, \`ll\`, \`la\` and \`tree\` use it with colors, git status, folders
@@ -130,34 +127,23 @@ missing.`,
   p(`\`src/profile.d/\` holds the profiles that adapt workshop to a machine (a
 distribution, Omarchy, a file server, VS Code, local models). To see them:`),
   code("sh", `workshop profile catalog            # all of them: active here, and what turns the others on
-workshop profile catalog share      # one in full: what it adds, how to use it, how to turn it on
-workshop profile catalog share --docs   # its full guide, read offline`),
+workshop profile catalog omarchy-workstation   # one in full: what it adds, how to use it, how to turn it on
+workshop profile catalog omarchy-workstation --docs   # its full guide, read offline`),
   p(`Each shipped profile has a guide in \`docs/profiles/<name>.md\`, linked from the
 catalog on GitHub at the revision you have installed. A profile that needs something
-installed (Samba, rclone, age) lists package names per package manager, and the
+installed lists package names per package manager, and the
 catalog prints the exact command for your machine. It prints it and never runs
 it, because installing a system service needs sudo and a decision. Your own
 profiles in \`~/.config/workshop/profile.d/\` show up too; add an \`about\` export and
 a \`<name>.ts.md\` beside the file and they get the same treatment.`),
-  h(2, `Asking the machine questions: \`workshop osquery\``),
-  p(`osquery is not installed for you. Where it is already there (\`osqueryi\` on
-PATH, or \`osqueryd\` running), \`workshop osquery audit\` checks the machine against a
-small baseline (what listens on the network, extra UID 0 accounts, setuid files
-in writable places, root's SSH keys) and exits 1 on a serious finding.
-\`workshop osquery ask listening-ports\` and your own single \`SELECT\` work too;
-only read-only queries are accepted and the network tables are refused.
-\`workshop profile catalog osquery\` says how to install it on your system.`),
-  h(2, `Letting Traefik follow your services: \`workshop service\``),
-  p(`A service that serves \`/.service/traefik.ts.json\` (and optionally
-\`health.ts.json\`) is picked up with no registration. \`src/ext/proxier.ts\` is one
-dependency-free file, usable in any project with Bun: it finds listening
-services, asks each with one GET, never executes what it fetches, applies your
-policy (domains, approved middlewares and entry points; clashes serve
-neither), and hands Traefik the result as an HTTP provider (\`serve\`) or a
-file (\`write <dir>\`). Where Traefik is already there (on PATH, a running
-service, or a container), \`workshop service status | sweep | health | serve |
-write | config\` wraps it. \`workshop profile catalog service\` says how to
-install Traefik on your system.`),
+  h(2, `Letting Traefik follow your services: \`bin/proxier.ts\``),
+  p(`[\`bin/proxier.ts\`](bin/proxier.ts) is one dependency-free file, usable in any
+project with Bun and run on its own (\`bun bin/proxier.ts status | sweep | health |
+serve | write <dir> | config | schema\`). A service that serves
+\`/.service/traefik.ts.json\` is picked up with no registration; proxier finds
+listening services, asks each with one GET, never executes what it fetches,
+applies your policy, and hands Traefik, Caddy, nginx or a Cloudflare Tunnel the
+result. Its full README is the comment at the top of the file.`),
   h(2, `Knowing what is pinned: \`workshop pins\``),
   p(`\`workshop pins\` lists the pinned versions (Bun, Oh My Posh, mise and
 the npm packages). \`workshop pins --online\` also asks GitHub and npm,
@@ -179,65 +165,16 @@ every read-only command (\`whoami\`, \`doctor\`, \`plan\`, \`signin\`,
 need no argument) as a tool that takes no arguments, so the agent can look
 but cannot steer or change anything. Add it to an agent's MCP settings with
 the command \`workshop mcp\`.`),
-  h(2, "Agents, local models and backups"),
+  h(2, "Agents and VS Code"),
   ul(
     `\`workshop agent status\` lists the agent CLIs (\`claude\`, \`codex\`) you have.
 \`workshop agent start claude feat/login\` creates (or finds) that branch's
 worktree next to the repository and starts the agent in it, so parallel
 agents never share a checkout. It won't start an agent from inside an agent.`,
-    `\`workshop ollama status | pull <model>\` (where \`ollama\` is on PATH) shows
-whether the server answers and which models it has, and pulls one. Pulls
-are for your own terminal.`,
-    `\`workshop vault status | backup | verify <file> | restore <file>\` (where \`age\`
-is on PATH) keeps an age passphrase-encrypted snapshot of \`workshop.conf.ts\`.
-age asks for the passphrase on your terminal, so workshop never sees it;
-\`backup\` does nothing when the config hasn't changed; \`restore\` previews
-until \`--yes\` and keeps the file it replaces as \`.before-restore\`. Keep a
-copy of the snapshot off this machine: the passphrase isn't stored anywhere.`,
     `\`workshop config edit\` with VS Code as your editor opens the config through a
 generated workspace with auto-save, hot exit and local history off, so
 copies of it don't pile up in editor caches.`,
   ),
-  h(2, `File sync: \`workshop efss\``),
-  p(`Where \`rclone\` is on your PATH, \`workshop efss\` mirrors cloud and network
-folders to ordinary local folders. There is no FUSE: nothing is mounted,
-\`pull\` brings files down and \`push\` sends them up, so a stalled network
-never freezes your shell. (Get rclone with \`tools: { rclone: "latest" }\` in
-\`workshop.conf.ts\` and \`workshop apply\`, or your package manager.)`),
-  code("sh", `workshop efss connect onedrive                 # read-only by default; mirror in ~/efss/onedrive
-workshop efss connect sharepoint team --read-write
-workshop efss connect gdrive docs --folder /Projects
-workshop efss connect sftp nas --set host=nas.example user=me
-workshop efss pull onedrive                    # copies new and changed files; deletes nothing
-workshop efss push team                        # previews; add --yes to send
-workshop efss list | status [--online] | folder <name> | schedule <name> 6h | remove <name>`),
-  p(`Providers: \`onedrive\`, \`onedrive-business\`, \`sharepoint\`, \`gdrive\`, \`box\`,
-\`dropbox\`, \`smb\`, \`sftp\`, \`webdav\`. You choose \`--read\` (the default) or
-\`--read-write\` when you connect. For OneDrive, SharePoint and Google Drive
-the sign-in itself is limited to read-only; Box, Dropbox, SMB, SFTP and WebDAV
-can't do that, so workshop refuses \`push\` on a read connection instead.`),
-  p(`workshop never sees a password or token: rclone does the sign-in (a browser
-window, or a prompt) and keeps it in \`$XDG_CONFIG_HOME/workshop/rclone.conf\`,
-separate from any rclone setup of your own. \`--set\` takes non-secret rclone
-options only. \`connect\` is for you in your own terminal; an agent is refused.
-\`pull --mirror\` also deletes local files the provider lacks and previews until
-\`--yes\`; \`push --delete\` needs \`--max-delete <n>\`. An agent may preview a push
-but not send one. \`schedule\` pulls from a systemd user timer; elsewhere it
-tells you to use your own scheduler. \`remove\` forgets the sign-in and keeps
-your files: revoke the access in the provider's settings too.`),
-  h(2, `File servers: \`workshop share\``),
-  p(`On a machine with Samba (\`smbd\`) or an NFS server, \`workshop share\` looks and
-prints; it never edits a service.`),
-  code("sh", `workshop share status                  # installed, running, what is shared
-workshop share audit                   # exits 1 on a serious finding; --json too
-workshop share audit --smb-conf ./smb.conf --exports ./exports   # another machine's files
-workshop share print smb --path /srv/docs --subnet 192.168.1.0/24 --user me
-workshop share print nfs --path /srv/docs --subnet 192.168.1.0/24 --read-write`),
-  p(`\`audit\` flags SMB1 and NTLMv1, guest access, shares that anyone can write,
-wide links, exports to everyone and \`no_root_squash\`. \`print\` gives a
-read-only, no-guest, one-subnet share (or export) for you to paste, plus the
-reload commands. It requires a private subnet and refuses anything wider.
-Samba keeps its own passwords: you set them with \`smbpasswd\`, not workshop.`),
   h(2, "Prompt icons: Nerd Fonts"),
   p(`The prompt draws icons from a [Nerd Font](https://www.nerdfonts.com). If your
 terminal shows boxes or \`?\` where they belong, it is using a font without
@@ -351,8 +288,7 @@ each value. \`workshop plan --as facts.json\` plans as if on another machine.`,
 \`profile.d/omarchy-workstation.ts\` adds an \`workshop\` entry to the Omarchy menu
 (Doctor, Preview changes, Who is signed in, Update, Apply), a \`SUPER + ALT + M\`
 binding that opens it, and Gmail, WhatsApp and Discord web apps, all in marked
-blocks or files of its own. It also suggests \`rclone\` and \`age\` (see
-\`recommends\` below). Your browser, work accounts and cloud folders are private,
+blocks or files of its own. Your browser, work accounts and cloud folders are private,
 so they go in \`$XDG_CONFIG_HOME/workshop/profile.d/\`:`),
   code("ts", `// 50-omarchy-private.ts: Edge as the default browser, and a private web app
 import type { Hook, Selector } from "../workshop.auto.d.ts";
@@ -369,7 +305,6 @@ export const hooks = [
     ],
   },
 ] satisfies Hook[];`),
-  p(`For OneDrive or SharePoint use \`workshop efss connect\` instead of a mount.`),
   h(3, `Recommendations and the \`exists\` selector`),
   p(`A profile can export \`recommends = [{ tool, why }]\`. \`workshop doctor\` lists
 each as a warning when the tool is missing and installs nothing. The \`exists\`
@@ -480,13 +415,9 @@ the bootstrap and \`workshop git clone workshop\` put it in
       [`\`workshop doctor [--json]\``, "Check tools and print install commands for this distribution and package manager."],
       [`\`workshop context [--json]\``, "Where am I? OS, shell, tools, git state, profiles, sandbox, problems."],
       [`\`workshop commands [--json]\``, `Every command, what it does to the machine, and whether it takes \`--json\`.`],
-      [`\`workshop efss connect\\|list\\|status\\|pull\\|push\\|folder\\|schedule\\|remove\``, "Mirror cloud and network folders with rclone (present where rclone is). See File sync."],
-      [`\`workshop share status\\|audit\\|print\``, "Audit Samba and NFS, print safe subnet-scoped config. Present where a file server is."],
       [`\`workshop signin [--json]\``, "Who is signed in (GitHub, Codex, Claude, ssh-agent) and the command to sign in."],
       [`\`workshop agent status\\|start\``, "Agent CLIs installed; start one on its own branch worktree."],
-      [`\`workshop ollama status\\|pull\``, "Local models. Present where ollama is."],
-      [`\`workshop vault status\\|backup\\|verify\\|restore\``, "age-encrypted config snapshot. Present where age is."],
-      [`\`workshop vscode [--yes] [--json]\``, "Fill VS Code settings (fill-only), list extensions. Present where VS Code is (a profile command)."],
+      [`\`workshop vscode [--yes] [--json]\``, "Fill VS Code settings (fill-only), list extensions. "],
       [`\`workshop wt new\\|ls\\|prune\``, "Git worktrees next to the repository, one per branch."],
       [`\`workshop shell <shell> [--greet]\``, "Print init code for bash, zsh, fish or pwsh."],
       [`\`workshop config path\\|check\\|edit\\|set-secret\``, "Manage the private config."],
@@ -556,8 +487,8 @@ workshop uninstall --yes           # removes it
 workshop uninstall --yes --purge   # also deletes your private config (and its secrets)`),
   p(`It removes workshop's marked blocks from your startup files (and the guidance
 blocks in Claude Code's and Codex's instruction files), the fish startup
-file, the launcher, the installed copy (with the Oh My Posh and mise that
-workshop downloaded), state, the download cache and workshop's mise tool list.
+file, the launcher, the installed copy (with the mise the bootstrap downloaded),
+state, the download cache and workshop's mise tool list.
 It never touches your own lines in those files. It leaves your private
 config (unless \`--purge\`), the git checkout (it prints the \`rm -rf\` line),
 Bun, tools mise installed, \`~/.ssh\`, and settings workshop filled in for

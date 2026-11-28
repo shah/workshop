@@ -62,7 +62,7 @@ profile.d (proposed by Claude, not objected to).`,
   h(3, "Session 2026-11-27 (first acceptance run on Debian 13)"),
   ul(
     `Q: The prompt didn't change after install. → A: workshop installs a pinned,
-SHA-256 checked Oh My Posh into the user's account when none is on PATH.`,
+Oh My Posh into the user's account through mise when none is on PATH.`,
     `Q: shah/workshop should be in \`~/workspaces\`. → A: It is a built-in registry
 entry, and the bootstraps clone it there.`,
     `Q: Doctor and updates? → A: Run \`workshop doctor\` the first time workshop runs
@@ -173,8 +173,9 @@ changed only inside one marked block or by adding keys that are unset.`),
   h(3, "Platforms and paths"),
   fr("FR-007", `The Workshop MUST run on Linux (any distribution), WSL,
 macOS and Windows 11+, with Bun 1.4 or newer.`),
-  fr("FR-008", `The bootstraps MUST install Bun only from a pinned release
-whose SHA-256 they verify, into the user's account.`),
+  fr("FR-008", `The bootstraps MUST install only mise from a pinned release whose
+SHA-256 they verify, into the user's account, and MUST get Bun (a pinned
+version) from that mise when no Bun 1.4 or newer is on PATH.`),
   fr("FR-009", `Paths MUST follow the XDG Base Directory spec on every OS,
 including macOS and Windows, ignoring relative \`XDG_*\` values.`),
   h(3, "Shell emit"),
@@ -227,7 +228,7 @@ sandbox prerequisites.`),
 \`query\`, \`change\`, \`advice\`, \`emit\` or \`run\`; every \`query\` MUST take
 \`--json\`; \`workshop commands [--json]\` MUST list them. Exit codes: 0 success,
 1 failure, 2 usage error.`),
-  fr("FR-047", `\`workshop vscode\` (a profile-contributed group, FR-050) MUST preview by default, fill only unset keys
+  fr("FR-047", `\`workshop vscode\` (a core command) MUST preview by default, fill only unset keys
 of VS Code's user settings, never rewrite a file with comments, and only
 advise about extensions.`),
   fr("FR-048", `\`workshop wt new|ls|prune\` MUST keep worktrees at
@@ -257,35 +258,6 @@ on and what to do. \`commands --json\` MUST show each command's \`source\`,
 \`--json\` MUST match what it declared.`),
   fr("FR-053", `\`workshop apply\` MUST install \`src/ext/*.ts\` beside the
 installed profile.d and remove retired ones.`),
-  fr("FR-054", `Where \`rclone\` is on PATH (profile \`efss\`), \`workshop efss
-connect <provider> [name]\` MUST sign in through rclone for OneDrive
-(personal, work or school), SharePoint, Google Drive, Box, Dropbox, SMB,
-SFTP or WebDAV, and MUST NOT use FUSE. workshop MUST never see, accept or
-store a password, token or other secret: \`--set\` refuses secret-looking
-keys, and rclone keeps its own state in \`$XDG_CONFIG_HOME/workshop/rclone.conf\`,
-which holds only workshop's remotes. \`connect\` MUST refuse when an agent is
-detected.`),
-  fr("FR-055", `\`connect\` MUST take \`--read\` (the default) or \`--read-write\`.
-Where the provider can limit its token (OneDrive, SharePoint, Google
-Drive) a read connection MUST ask for the read-only scope; otherwise workshop
-MUST say it enforces read-only itself. A read connection MUST refuse \`push\`.`),
-  fr("FR-056", `A connection mirrors into an ordinary local folder (default
-\`~/efss/<name>\`, never one that contains the home folder). \`pull\` MUST copy
-with \`--update\` and delete nothing; \`pull --mirror\` MUST preview unless
-\`--yes\`. \`push\` MUST preview unless \`--yes\`; \`push --delete\` MUST require
-\`--max-delete <n>\`. An agent MAY preview a push but MUST NOT send one.`),
-  fr("FR-058", `Where Samba (\`smbd\`) or an NFS server (\`nfs-server\`,
-\`exportfs\`) is installed (profile \`share\`), \`workshop share status|audit|print\`
-MUST only read and print: it MUST NOT edit smb.conf, /etc/exports or a
-service, and MUST NOT print or accept a password.`),
-  fr("FR-059", `\`share audit\` MUST flag SMB1 or NTLMv1, guest access, \`map to
-guest\`, writable shares without \`valid users\`, wide links, shares and
-exports open to everyone, \`no_root_squash\`, and a Samba that listens on
-every interface; MUST read another machine's files with \`--smb-conf\` and
-\`--exports\`; and MUST exit 1 on a high-severity finding.`),
-  fr("FR-060", `\`share print smb|nfs\` MUST require \`--path\` and a private
-\`--subnet\` (10/8, 172.16/12, 192.168/16 or fd00::/8), refuse anything wider,
-default to read-only, and print the reload commands for the owner to run.`),
   fr("FR-061", `\`workshop signin [--json]\` MUST report, for GitHub, Codex,
 Claude and ssh-agent, whether the tool is installed, whether you are signed
 in (or \`null\` when it can't tell), and the command to sign in; it MUST
@@ -297,15 +269,6 @@ is already driving the shell.`),
   fr("FR-063", `\`workshop config edit\` in VS Code MUST open the private config
 through a generated workspace (mode 600, in the cache folder) with
 auto-save, hot exit and local history off.`),
-  fr("FR-064", `Where \`ollama\` is present (profile \`ollama\`), \`workshop ollama
-status [--json]\` MUST report whether the server answers and its models, and
-\`ollama pull <model>\` MUST validate the name and refuse an agent.`),
-  fr("FR-065", `Where \`age\` is present (profile \`age\`), \`workshop vault
-status|backup|verify|restore\` MUST encrypt only \`workshop.conf.ts\`, with an age
-passphrase asked on the owner's terminal that workshop never sees or stores;
-\`backup\` MUST do nothing when the config is unchanged; \`restore\` MUST
-preview unless \`--yes\`, keep the replaced file as \`.before-restore\`, and
-write mode 600; all four MUST refuse an agent where a passphrase is needed.`),
   fr("FR-066", `A profile MAY export \`recommends\` (\`{ tool, why }\` entries).
 Only \`workshop doctor\` MUST show them, as a warning when the tool is missing;
 workshop MUST NOT install anything because of them.`),
@@ -362,21 +325,10 @@ filters, \`--json\` is complete. An unknown name MUST exit 1.`),
 \`FZF_ALT_C_COMMAND\` MUST use \`fd\`, or \`fdfind\` where only Debian's name
 exists, and the previews \`bat\` or \`batcat\`, only when the name resolves to a
 real program (fzf runs them without shell aliases).`),
-  fr("FR-076", `An \`osquery\` profile MUST exist and MUST NOT be a default tool
-or be installed by \`workshop apply\`. It MUST apply where \`osqueryi\` is on PATH
-or the \`osqueryd\` service is running, and appear in \`workshop profile catalog\`
-everywhere else, with install steps per platform. Its commands are \`status\`,
-\`queries\`, \`ask\`, \`audit\` and \`config\`; \`ask\` and \`audit\` MUST take \`--json\`.`),
-  fr("FR-077", `\`workshop osquery ask\` MUST run exactly one SELECT (or WITH ...
-SELECT) and refuse a second statement, dot-commands, statements that write
-or attach, extension loading, and the \`curl\` and \`curl_certificate\` tables.
-workshop MUST NOT load an osquery extension. \`audit\` MUST report checks it
-skipped, MUST exit 1 on a high finding, and \`config\` MUST only print.`),
   fr("FR-086", `File convergence MUST live in \`src/lib/steps.ts\`: one file with
 no dependency on workshop, holding the closed union of file steps
-(\`directory\`, \`file\`, \`seed\`, \`block\`, \`json-fill\`, \`toml-fill\`, \`remove\`,
-\`download\`), planners that return only the steps that differ from disk, atomic
-writes that follow symlinks, SHA-256 verified downloads, and marked-block
+(\`directory\`, \`file\`, \`seed\`, \`block\`, \`json-fill\`, \`toml-fill\`, \`remove\`), planners that return only the steps that differ from disk, atomic
+writes that follow symlinks, and marked-block
 editing that refuses damaged markers. \`workshop apply\` MUST install
 \`src/lib/\` beside the CLI, and MUST NOT install test files.`),
   fr("FR-087", `Detecting the machine and advising installs MUST live in
@@ -463,18 +415,12 @@ unused-code checks, on TypeScript 7 or later, with
 \`verbatimModuleSyntax\`, \`erasableSyntaxOnly\`, \`noImplicitReturns\`,
 \`noPropertyAccessFromIndexSignature\` and
 \`isolatedModules\` (no enums, namespaces or parameter properties). The number of \`as\` casts in \`src/\` MUST NOT grow.`),
-  fr("FR-081", `A \`service\` profile MUST exist and MUST NOT be installed by
-\`workshop apply\`. It MUST apply where \`traefik\` is on PATH, the \`traefik\`
-service is running, or a container named \`traefik\` or running a \`traefik\`
-image is up under Docker or Podman, and appear in \`workshop profile catalog\`
-everywhere else. Its commands are \`status\`, \`sweep\`, \`health\`, \`serve\`,
-\`write\` and \`config\`; the query commands MUST take \`--json\`.`),
   fr("FR-082", `The \`container\` selector (\`{ kind: "container", name }\`) MUST
 match when a Docker or Podman container with that name, or running an image
 with that base name, is up. It asks the runtime, so a profile using it MUST
 NOT also set \`config\` or \`hooks\`. A faked machine (\`WORKSHOP_FACTS\`) has no
 containers.`),
-  fr("FR-083", `\`src/ext/proxier.ts\` MUST be one file with no dependency on
+  fr("FR-083", `\`bin/proxier.ts\` MUST be one file with no dependency on
 workshop or on any package, usable on its own with Bun. Services publish
 \`<prefix>/index.json\`, \`<prefix>/traefik.ts.json\` and
 \`<prefix>/health.ts.json\` (and the \`.ts\` sources); the prefix, document
@@ -496,10 +442,6 @@ is configured, compare the token in constant time, and refuse to start
 otherwise. \`write\` MUST replace its file atomically and only when the
 content changed. proxier MUST NOT change a firewall or Traefik's static
 configuration.`),
-  fr("FR-057", `\`list\`, \`status\` and \`folder\` MUST take \`--json\`; \`schedule
-<name> <30m|6h|1d|off>\` MUST write and enable a systemd user timer that runs
-\`workshop efss pull\`, idempotently; \`remove\` MUST forget the sign-in and
-leave local files, and advise revoking access at the provider.`),
   h(3, "Profiles (profile.d)"),
   fr("FR-018", `workshop MUST load every \`*.ts\` file in \`src/profile.d/\`
 and \`$XDG_CONFIG_HOME/workshop/profile.d/\`, in name order. Each MUST export
@@ -518,10 +460,9 @@ Its child gets a minimal environment plus the variables it lists.`),
 \`plan --explain\` MUST show matches and overrides; \`plan --as\` MUST plan
 for given facts without reading this machine.`),
   h(3, "First run on a machine"),
-  fr("FR-023", `When the prompt is Oh My Posh and no \`oh-my-posh\` is on PATH,
-\`apply\` MUST install the pinned release, verified by SHA-256, into
-\`$XDG_DATA_HOME/workshop/bin/\` without \`sudo\`, unless the config sets
-\`install: false\`.`),
+  fr("FR-023", `Oh My Posh MUST be in the mise tool list at a pinned version, so
+\`apply\` installs it through mise without \`sudo\`, unless the config sets
+\`tools: { "oh-my-posh": false }\`.`),
   fr("FR-024", `This repository MUST be a built-in registry entry, and the
 bootstraps MUST clone it to \`$WORKSPACES_HOME/github.com/shah/workshop\` when
 \`git\` is present.`),
@@ -535,8 +476,8 @@ MUST name the distribution and give its exact command, using \`su -c\` when
 there is no \`sudo\`.`),
   h(3, "Developer tools, GitHub and SSH"),
   fr("FR-027", `Unless the config sets \`toolManager: { kind: "none" }\`,
-\`apply\` MUST make mise available (the pinned, SHA-256 checked release in
-\`$XDG_DATA_HOME/workshop/bin/\` when none is on PATH, no \`sudo\`), write the
+The bootstraps MUST make mise available (the pinned, SHA-256 checked release in
+\`$XDG_DATA_HOME/workshop/bin/\` when none is on PATH, no \`sudo\`), and \`apply\` MUST write the
 tool list to \`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\`, run \`mise install\`
 last, and fail if a listed tool is still missing. A user's own mise
 \`config.toml\` wins. \`tools: { name: false }\` leaves a tool out.`),

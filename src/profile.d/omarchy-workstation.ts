@@ -3,12 +3,7 @@
 // Everything here is managed in marked blocks or files of its own and goes
 // away with `workshop uninstall`. The default browser, work accounts and cloud
 // folders are yours to choose: see the README for private profile.d examples.
-import type {
-  Hook,
-  ProfileAbout,
-  Recommendation,
-  Selector,
-} from "../workshop.ts";
+import type { Hook, ProfileAbout, Selector } from "../workshop.ts";
 
 export const selector = {
   kind: "all",
@@ -92,17 +87,6 @@ export const hooks = [
     ],
   })),
 ] satisfies Hook[];
-
-export const recommends = [
-  {
-    tool: "rclone",
-    why: "workshop efss mirrors OneDrive, SharePoint, Google Drive, Box and Dropbox without FUSE",
-  },
-  {
-    tool: "age",
-    why: "workshop vault keeps an encrypted backup of your private config",
-  },
-] satisfies Recommendation[];
 
 export const about = {
   title: "Omarchy workstation",

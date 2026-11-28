@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "src/ext/proxier.ts"
+      - "bin/proxier.ts"
       - "tools/e2e/**"
       - ".github/workflows/real.yml"
   workflow_dispatch:

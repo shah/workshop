@@ -10,6 +10,7 @@
  * Every command is idempotent: `plan` is read-only, and running `apply` (or
  * any bootstrap) a second time reports "No changes needed."
  */
+import { register as registerVscode } from "./lib/vscode.ts";
 import {
   constants,
   existsSync,
@@ -129,9 +130,8 @@ export type Platform = "linux" | "wsl" | "macos" | "windows";
 export type Shell = "bash" | "zsh" | "fish" | "pwsh";
 export type AliasValue =
   string | { posix?: string; fish?: string; pwsh?: string };
-/** Oh My Posh, installed by workshop (pinned, SHA-256 checked) unless `install: false`. */
-export type Prompt =
-  { kind: "oh-my-posh"; theme?: string; install?: boolean } | { kind: "none" };
+/** Oh My Posh, installed through mise (pinned); `tools: { "oh-my-posh": false }` leaves it out. */
+export type Prompt = { kind: "oh-my-posh"; theme?: string } | { kind: "none" };
 export type AgentDefaults = { kind: "defaults" } | { kind: "off" };
 export type Repository = { name: string; source: string; path?: string };
 /** mise installs and activates developer tools in your account. `none` turns it off. */
@@ -381,6 +381,7 @@ export const commandNames = [
   "uninstall",
   "update",
   "test",
+  "vscode",
 ] as const;
 /** Paths relative to an XDG base directory (or HOME for bin). */
 export const xdgPaths = {
@@ -522,6 +523,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   "wt new": "change",
   "wt ls": "query",
   "wt prune": "change",
+  vscode: "change",
   uninstall: "change",
   update: "change",
   test: "run",
@@ -870,12 +872,6 @@ export function validateConfig(
       typeof prompt["theme"] !== "string"
     )
       fail("prompt.theme", "must be a path string");
-    if (
-      prompt["kind"] === "oh-my-posh" &&
-      prompt["install"] !== undefined &&
-      typeof prompt["install"] !== "boolean"
-    )
-      fail("prompt.install", "must be true or false");
   }
   if (value["toolManager"] !== undefined) {
     const manager = value["toolManager"];
@@ -8244,6 +8240,14 @@ export async function buildCli(
       });
     });
 
+  registerVscode(
+    program
+      .command("vscode")
+      .description(
+        "Fill VS Code settings (Nerd Font terminal, shell integration) and list recommended extensions; previews unless --yes",
+      ),
+    extApi(ctx),
+  );
   await registerExtGroups(program, ctx, ext);
   return program;
 }
@@ -8264,12 +8268,8 @@ function leavesOf(
   return walk(command, "");
 }
 
-async function registerExtGroups(
-  program: CommanderCommand,
-  ctx: Context,
-  ext: { groups: ExtGroup[]; only?: string | undefined },
-): Promise<void> {
-  const api: ExtApi = {
+function extApi(ctx: Context): ExtApi {
+  return {
     ctx,
     say,
     tilde,
@@ -8283,6 +8283,14 @@ async function registerExtGroups(
     detectedAgent,
     UsageError,
   };
+}
+
+async function registerExtGroups(
+  program: CommanderCommand,
+  ctx: Context,
+  ext: { groups: ExtGroup[]; only?: string | undefined },
+): Promise<void> {
+  const api = extApi(ctx);
   for (const group of ext.groups) {
     if (ext.only && group.spec.group !== ext.only) continue;
     const command = program.command(group.spec.group);

@@ -123,14 +123,7 @@ ws:workshop a ws:Toolkit ;
     ws:hasProfile ws:profile-30-macos ;
     ws:hasProfile ws:profile-30-windows ;
     ws:hasProfile ws:profile-30-wsl ;
-    ws:hasProfile ws:profile-age ;
-    ws:hasProfile ws:profile-efss ;
-    ws:hasProfile ws:profile-ollama ;
     ws:hasProfile ws:profile-omarchy-workstation ;
-    ws:hasProfile ws:profile-osquery ;
-    ws:hasProfile ws:profile-service ;
-    ws:hasProfile ws:profile-share ;
-    ws:hasProfile ws:profile-vscode ;
     ws:installs ws:bin-oh-my-posh ;
     ws:installs ws:bin-mise ;
     ws:toolManager ws:bin-mise ;
@@ -219,7 +212,8 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-wt-prune ;
     ws:hasCommand ws:cmd-uninstall ;
     ws:hasCommand ws:cmd-update ;
-    ws:hasCommand ws:cmd-test .
+    ws:hasCommand ws:cmd-test ;
+    ws:hasCommand ws:cmd-vscode .
 
 ws:bun a ws:Runtime ;
     ws:minimumVersion "1.4.0" .
@@ -425,6 +419,10 @@ ws:cmd-test a ws:Command ;
     ws:name "test" ;
     ws:effect "run" ;
     rdfs:comment "Self-test in a temporary HOME." .
+ws:cmd-vscode a ws:Command ;
+    ws:name "vscode" ;
+    ws:effect "change" ;
+    rdfs:comment "Fill VS Code user settings (Nerd Font terminal, shell integration, scrollback, final newline) that you have not set, and list missing recommended extensions. Previews unless --yes; over SSH it fills the server's Machine settings." .
 
 ws:platform-linux a ws:Platform ;
     ws:name "linux" ;
@@ -561,61 +559,12 @@ ws:profile-30-wsl a ws:Profile ;
     ws:docPath "docs/profiles/30-wsl.md" ;
     ws:selectorKind ws:selector-platform ;
     rdfs:comment "Adds `pbcopy` (Windows clipboard) and `explorer` aliases inside WSL." .
-ws:profile-age a ws:Profile ;
-    ws:name "age" ;
-    ws:path "src/profile.d/age.ts" ;
-    ws:docPath "docs/profiles/age.md" ;
-    ws:selectorKind ws:selector-has ;
-    ws:providesGroup "vault" ;
-    rdfs:comment "Keeps a passphrase-encrypted age snapshot of your private workshop.conf.ts, and verifies and restores it. workshop never sees the passphrase; age asks you on your terminal." .
-ws:profile-efss a ws:Profile ;
-    ws:name "efss" ;
-    ws:path "src/profile.d/efss.ts" ;
-    ws:docPath "docs/profiles/efss.md" ;
-    ws:selectorKind ws:selector-has ;
-    ws:providesGroup "efss" ;
-    rdfs:comment "Mirrors OneDrive, SharePoint, Google Drive, Box, Dropbox, SMB, SFTP or WebDAV into ordinary folders under ~/efss with rclone. No FUSE mount, so nothing hangs when the network drops." .
-ws:profile-ollama a ws:Profile ;
-    ws:name "ollama" ;
-    ws:path "src/profile.d/ollama.ts" ;
-    ws:docPath "docs/profiles/ollama.md" ;
-    ws:selectorKind ws:selector-has ;
-    ws:providesGroup "ollama" ;
-    rdfs:comment "Shows whether the ollama server is answering and which models it has, and pulls new ones." .
 ws:profile-omarchy-workstation a ws:Profile ;
     ws:name "omarchy-workstation" ;
     ws:path "src/profile.d/omarchy-workstation.ts" ;
     ws:docPath "docs/profiles/omarchy-workstation.md" ;
     ws:selectorKind ws:selector-all ;
     rdfs:comment "On an Omarchy machine with the Hyprland Lua configuration: an workshop entry in the Omarchy menu, a key binding that opens it, and Gmail, WhatsApp and Discord web apps." .
-ws:profile-osquery a ws:Profile ;
-    ws:name "osquery" ;
-    ws:path "src/profile.d/osquery.ts" ;
-    ws:docPath "docs/profiles/osquery.md" ;
-    ws:selectorKind ws:selector-any ;
-    ws:providesGroup "osquery" ;
-    rdfs:comment "Ask this machine questions in SQL (what is listening, who can log in, what starts at boot) and audit it against a small baseline. Read-only, and the same on Linux, macOS and Windows." .
-ws:profile-service a ws:Profile ;
-    ws:name "service" ;
-    ws:path "src/profile.d/service.ts" ;
-    ws:docPath "docs/profiles/service.md" ;
-    ws:selectorKind ws:selector-any ;
-    ws:providesGroup "service" ;
-    rdfs:comment "Services that serve /.service/traefik.ts.json are found by listening port and handed to Traefik, as an HTTP provider or a file-provider file. Nothing fetched is ever executed, and the owner's policy (domains, middlewares, entry points) decides what is served." .
-ws:profile-share a ws:Profile ;
-    ws:name "share" ;
-    ws:path "src/profile.d/share.ts" ;
-    ws:docPath "docs/profiles/share.md" ;
-    ws:selectorKind ws:selector-any ;
-    ws:providesGroup "share" ;
-    rdfs:comment "Checks the Samba and NFS servers on this machine for guest access, old protocols and exports open to everyone, and prints safe, subnet-scoped configuration for you to paste. It never edits a service." .
-ws:profile-vscode a ws:Profile ;
-    ws:name "vscode" ;
-    ws:path "src/profile.d/vscode.ts" ;
-    ws:docPath "docs/profiles/vscode.md" ;
-    ws:selectorKind ws:selector-any ;
-    ws:providesGroup "vscode" ;
-    rdfs:comment "Fills VS Code settings (Nerd Font terminal, shell integration) and lists recommended extensions. It previews unless you pass --yes." .
 
 ws:bin-oh-my-posh a ws:PinnedBinary ;
     ws:name "oh-my-posh" ;

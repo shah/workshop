@@ -14,11 +14,11 @@ On an Omarchy machine where `~/.config/hypr/hyprland.lua` exists (the Lua config
 
 ## How it works
 
-Only managed, marked blocks and files of its own: (1) `~/.config/hypr/workshop.auto.lua` binds Super+Alt+M to the workshop menu; (2) a marked block in `~/.config/hypr/bindings.lua` loads that file; (3) a marked block just inside the object of `~/.config/omarchy/extensions/omarchy-menu.jsonc` adds the workshop menu (Doctor, Preview changes, Who is signed in, Update, Apply); (4) after-apply commands run `omarchy webapp install` for Gmail, WhatsApp and Discord, each skipped when its `.desktop` file already exists. It also recommends `rclone` and `age`, which `workshop doctor` shows. `workshop uninstall` removes every block and file it added.
+Only managed, marked blocks and files of its own: (1) `~/.config/hypr/workshop.auto.lua` binds Super+Alt+M to the workshop menu; (2) a marked block in `~/.config/hypr/bindings.lua` loads that file; (3) a marked block just inside the object of `~/.config/omarchy/extensions/omarchy-menu.jsonc` adds the workshop menu (Doctor, Preview changes, Who is signed in, Update, Apply); (4) after-apply commands run `omarchy webapp install` for Gmail, WhatsApp and Discord, each skipped when its `.desktop` file already exists. `workshop uninstall` removes every block and file it added.
 
 ## Install
 
-Nothing to install beyond Omarchy itself. For the optional features: `workshop profile catalog efss` and `workshop profile catalog age`.
+Nothing to install beyond Omarchy itself.
 
 ## Use it
 

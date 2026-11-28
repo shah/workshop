@@ -81,6 +81,8 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   "wt new":
     "Create or find the git worktree for a branch at <repo>.wt/<branch>.",
   "wt ls": "List the repository's worktrees with dirty and merged markers.",
+  vscode:
+    "Fill VS Code user settings (Nerd Font terminal, shell integration, scrollback, final newline) that you have not set, and list missing recommended extensions. Previews unless --yes; over SSH it fills the server's Machine settings.",
   "wt prune":
     "Remove clean worktrees whose remote branch was deleted. Previews unless --yes.",
   uninstall:
