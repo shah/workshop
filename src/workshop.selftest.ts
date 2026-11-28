@@ -108,15 +108,17 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       existsSync(join(shimDir, f)),
     );
   /** Whether real mise trusts the mise.toml in a directory, as that HOME sees it. */
-  const isTrusted = (dir: string, e: Record<string, string>): boolean => {
+  const trustReport = (dir: string, e: Record<string, string>): string => {
     const r = Bun.spawnSync([realMise, "trust", "--show"], {
       cwd: dir,
       env: e,
       stdout: "pipe",
       stderr: "pipe",
     });
-    return /:\s*trusted\s*$/m.test(r.stdout.toString());
+    return r.stdout.toString() + r.stderr.toString();
   };
+  const isTrusted = (dir: string, e: Record<string, string>): boolean =>
+    /:\s*trusted\s*$/m.test(trustReport(dir, e));
   const baseEnv = (home: string): Record<string, string> => {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
@@ -1520,10 +1522,11 @@ echo "__fzf_select__() { :; }; fzf-file-widget() { :; }; echo fzf-init-ran $1"
       });
       {
         const file = join(ah, "init.bash");
+        // No mise tools here, so the real fd is not on PATH and fdfind is the only fd.
         const out = sh(
           ["bash", "-c", `. "${file}"; printf %s "$FZF_DEFAULT_COMMAND"`],
           ah,
-          ae,
+          { ...ae, MISE_DATA_DIR: join(root, "mise-empty") },
         ).out;
         check(
           "fzf uses fdfind when only Debian's name exists, and keeps what you set",
@@ -1867,7 +1870,11 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
           noYes.err.includes("--yes"),
         noYes.out + noYes.err,
       );
-      check("nothing was trusted yet", !isTrusted(fresh, de));
+      check(
+        "nothing was trusted yet",
+        !isTrusted(fresh, de),
+        trustReport(fresh, de),
+      );
       const yes = inDir(["profile", "allow", "--yes"], fresh);
       check(
         "profile allow --yes makes mise trust that file",
