@@ -129,7 +129,8 @@ export function listWorktrees(root: string): Worktree[] {
         .split("\n")
         .find((line) => line.startsWith(`${key} `))
         ?.slice(key.length + 1);
-    const path = field("worktree");
+    const reported = field("worktree");
+    const path = reported ? resolve(reported) : reported;
     if (!path || block.includes("\nbare")) continue;
     const branch = field("branch")?.replace(/^refs\/heads\//, "");
     const head = field("HEAD") ?? "";

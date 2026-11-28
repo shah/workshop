@@ -9677,5 +9677,8 @@ const drained = (stream: NodeJS.WriteStream): Promise<void> =>
 if (import.meta.main)
   void main(process.argv.slice(2)).then(async (code) => {
     await Promise.all([drained(process.stdout), drained(process.stderr)]);
-    process.exit(code);
+    // Leave through the event loop so Windows can finish writing a large piped
+    // output; the unref'd timer only forces the exit if something lingers.
+    process.exitCode = code;
+    setTimeout(() => process.exit(code), 3000).unref();
   });
