@@ -81,7 +81,7 @@ SHIM
   activate)
     case "$2" in
       fish) echo "set -gx MISE_SHELL fish; set -gx MISE_STUB_ACTIVE 1; set -gx PATH $data/shims \$PATH" ;;
-      pwsh) echo "\$env:MISE_SHELL='pwsh'; \$env:MISE_STUB_ACTIVE='1'; \$env:PATH='$data/shims' + ':' + \$env:PATH" ;;
+      pwsh) wd=$(cygpath -w "$data/shims" 2>/dev/null || echo "$data/shims"); echo "\$env:MISE_SHELL='pwsh'; \$env:MISE_STUB_ACTIVE='1'; \$env:PATH='$wd' + [IO.Path]::PathSeparator + \$env:PATH" ;;
       *) echo "export MISE_SHELL=$2 MISE_STUB_ACTIVE=1; export PATH=$data/shims:\$PATH" ;;
     esac
     ;;
