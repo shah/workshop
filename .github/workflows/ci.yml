@@ -49,6 +49,15 @@ jobs:
       - name: proxier tests (parsers, policy, live services, provider, CLI)
         run: bun run unit
         shell: bash
+      - name: Windows diagnostics (why the fresh plan fails)
+        if: startsWith(matrix.os, 'windows')
+        continue-on-error: true
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/diag-home" USERPROFILE="$RUNNER_TEMP/diag-home"
+          mkdir -p "$HOME"
+          bun --no-env-file src/workshop.ts plan --json 2>&1 | head -40
+          echo "exit: ${PIPESTATUS[0]}"
       - name: Self-test (plan, apply and every command, twice)
         run: bun run test
         shell: bash
