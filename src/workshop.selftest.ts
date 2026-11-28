@@ -117,6 +117,15 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     if (!ok) failures++;
   };
 
+  /** Git for Windows ships sh.exe beside git; tests that need a POSIX shell use it. */
+  function gitShell(): string | undefined {
+    const onPath = Bun.which("sh");
+    if (onPath) return onPath;
+    const git = Bun.which("git");
+    if (!git) return undefined;
+    const candidate = join(dirname(dirname(git)), "bin", "sh.exe");
+    return existsSync(candidate) ? candidate : undefined;
+  }
   const baseEnv = (home: string): Record<string, string> => {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
@@ -133,7 +142,13 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       ...env,
       // A stand-in mise first on PATH: real installs need the GitHub API,
       // which a test must not depend on. Its state lives under each HOME.
-      PATH: `${join(root, "stub")}${delimiter}${env["PATH"] ?? ""}`,
+      PATH: [
+        join(root, "stub"),
+        env["PATH"] ?? "",
+        ...(process.platform === "win32" && gitShell() !== undefined
+          ? [dirname(gitShell() ?? "")]
+          : []),
+      ].join(delimiter),
       HOME: home,
       USERPROFILE: home,
       NO_COLOR: "1",
@@ -156,6 +171,15 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
   await mkdir(join(root, "stub"), { recursive: true });
   await writeFile(join(root, "stub", "mise"), miseStub, { mode: 0o755 });
   await chmod(join(root, "stub", "mise"), 0o755);
+  if (process.platform === "win32") {
+    // Windows finds mise.cmd, not an extensionless script: run it with Git's sh.
+    const sh = gitShell();
+    if (sh !== undefined)
+      await writeFile(
+        join(root, "stub", "mise.cmd"),
+        `@"${sh}" "%~dp0mise" %*\r\n`,
+      );
+  }
 
   const home = join(root, "home");
   await mkdir(home, { recursive: true });
