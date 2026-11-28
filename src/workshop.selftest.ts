@@ -51,14 +51,6 @@ case "$1" in
       bin=$name; [ "$name" = ripgrep ] && bin=rg
       cat > "$data/shims/$bin" <<'SHIM'
 #!/bin/sh
-if [ "$1" = hook ]; then
-  case "$2" in
-    fish) echo "set -gx DIRENV_STUB_HOOK fish" ;;
-    pwsh) echo "\$env:DIRENV_STUB_HOOK='pwsh'" ;;
-    *) echo "export DIRENV_STUB_HOOK=$2" ;;
-  esac
-  exit 0
-fi
 if [ "__BIN__" = zoxide ]; then
   db="$(dirname "$0")/../zoxide.db"
   case "$1" in
@@ -623,23 +615,23 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       bash: [
         "bash",
         "-ic",
-        `echo "MKCD=$(type -t mkcd)"; echo "GS=$(type -t gs)"; echo "WS=$WORKSPACES_HOME"; echo "TOKEN=$DEMO_SHELL_TOKEN"; echo "CMD=$(bun -e '${probe}')"; echo "MISE=$MISE_STUB_ACTIVE"; echo "DIRENV=$DIRENV_STUB_HOOK"; echo "OS=$LC_WORKSHOP_OS"`,
+        `echo "MKCD=$(type -t mkcd)"; echo "GS=$(type -t gs)"; echo "WS=$WORKSPACES_HOME"; echo "TOKEN=$DEMO_SHELL_TOKEN"; echo "CMD=$(bun -e '${probe}')"; echo "MISE=$MISE_STUB_ACTIVE"; echo "OS=$LC_WORKSHOP_OS"`,
       ],
       zsh: [
         "zsh",
         "-ic",
-        `echo "MKCD=\${$(whence -w mkcd)#*: }"; echo "GS=\${$(whence -w gs)#*: }"; echo "WS=$WORKSPACES_HOME"; echo "TOKEN=$DEMO_SHELL_TOKEN"; echo "CMD=$(bun -e '${probe}')"; echo "MISE=$MISE_STUB_ACTIVE"; echo "DIRENV=$DIRENV_STUB_HOOK"; echo "OS=$LC_WORKSHOP_OS"`,
+        `echo "MKCD=\${$(whence -w mkcd)#*: }"; echo "GS=\${$(whence -w gs)#*: }"; echo "WS=$WORKSPACES_HOME"; echo "TOKEN=$DEMO_SHELL_TOKEN"; echo "CMD=$(bun -e '${probe}')"; echo "MISE=$MISE_STUB_ACTIVE"; echo "OS=$LC_WORKSHOP_OS"`,
       ],
       fish: [
         "fish",
         "-ic",
-        `echo MKCD=(type -t mkcd); echo GS=(type -t gs); echo WS=$WORKSPACES_HOME; echo TOKEN=$DEMO_SHELL_TOKEN; echo CMD=(bun -e '${probe}'); echo MISE=$MISE_STUB_ACTIVE; echo DIRENV=$DIRENV_STUB_HOOK; echo OS=$LC_WORKSHOP_OS`,
+        `echo MKCD=(type -t mkcd); echo GS=(type -t gs); echo WS=$WORKSPACES_HOME; echo TOKEN=$DEMO_SHELL_TOKEN; echo CMD=(bun -e '${probe}'); echo MISE=$MISE_STUB_ACTIVE; echo OS=$LC_WORKSHOP_OS`,
       ],
       pwsh: [
         "pwsh",
         "-NoLogo",
         "-Command",
-        `"MKCD=" + (Get-Command mkcd).CommandType; "GS=" + (Get-Command gs).CommandType; "WS=" + $env:WORKSPACES_HOME; "TOKEN=" + $env:DEMO_SHELL_TOKEN; "CMD=" + (bun -e '${probe}'); "MISE=" + $env:MISE_STUB_ACTIVE; "DIRENV=" + $env:DIRENV_STUB_HOOK; "OS=" + $env:LC_WORKSHOP_OS`,
+        `"MKCD=" + (Get-Command mkcd).CommandType; "GS=" + (Get-Command gs).CommandType; "WS=" + $env:WORKSPACES_HOME; "TOKEN=" + $env:DEMO_SHELL_TOKEN; "CMD=" + (bun -e '${probe}'); "MISE=" + $env:MISE_STUB_ACTIVE; "OS=" + $env:LC_WORKSHOP_OS`,
       ],
     };
     for (const [shell, argv] of Object.entries(live)) {
@@ -653,7 +645,6 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
           r.out.includes("TOKEN=shell-secret-value") &&
           r.out.includes("CMD=cmd-secret-value") &&
           r.out.includes("MISE=1") &&
-          r.out.includes(`DIRENV=${shell}`) &&
           r.out.includes(
             `OS=${process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux"}`,
           ),
@@ -3356,28 +3347,20 @@ esac
       check("WORKSHOP_GREET=0 keeps shells quiet", off.err === "", off.err);
     }
 
-    // mise: tool list, install through mise, activation, direnv, opt-out.
+    // mise: tool list, install through mise, activation, opt-out.
     {
       const miseFile = join(home, ".config", "mise", "conf.d", "workshop.toml");
       const toml = existsSync(miseFile) ? await readFile(miseFile, "utf8") : "";
       check(
         "apply wrote workshop's mise tool list with the default tools",
-        [
-          "direnv",
-          "gh",
-          "ripgrep",
-          "fd",
-          "bat",
-          "fzf",
-          "jq",
-          "yq",
-          "delta",
-        ].every((t) => toml.includes(`"${t}" = "latest"`)),
+        ["gh", "ripgrep", "fd", "bat", "fzf", "eza"].every((t) =>
+          toml.includes(`"${t}" = "latest"`),
+        ),
         toml,
       );
       check(
         "apply installed the default tools through mise",
-        existsSync(join(home, ".local", "share", "mise", "shims", "direnv")) &&
+        existsSync(join(home, ".local", "share", "mise", "shims", "gh")) &&
           existsSync(join(home, ".local", "share", "mise", "shims", "rg")),
       );
       const d = json<{
@@ -3386,18 +3369,16 @@ esac
       }>(cli(["doctor", "--json"]));
       check(
         "doctor finds mise-installed tools and shows their versions",
-        ["direnv", "gh", "rg", "fd", "bat", "delta"].every(
+        ["gh", "rg", "fd", "bat"].every(
           (t) => d?.checks.find((c) => c.check === t)?.version === "1.2.3",
-        ) && !d?.advice.some((a) => /fd-find|git-delta|direnv/.test(a)),
+        ) && !d?.advice.some((a) => /fd-find/.test(a)),
         JSON.stringify(d?.checks.filter((c) => c.version)),
       );
       for (const shell of ["bash", "zsh", "fish", "pwsh"]) {
         const out = cli(["shell", shell]).out;
         check(
-          `shell ${shell}: activates mise, hooks direnv, tells servers the OS`,
-          out.includes(`activate ${shell}`) &&
-            out.includes(`direnv hook ${shell}`) &&
-            out.includes("LC_WORKSHOP_OS"),
+          `shell ${shell}: activates mise, tells servers the OS`,
+          out.includes(`activate ${shell}`) && out.includes("LC_WORKSHOP_OS"),
         );
       }
 
@@ -3407,14 +3388,14 @@ esac
       const tweak = join(profileDir, "60-tools.ts");
       await writeFile(
         tweak,
-        'export const selector = { kind: "always" };\nexport const config = { tools: { delta: false, node: "20" } };\n',
+        'export const selector = { kind: "always" };\nexport const config = { tools: { bat: false, node: "20" } };\n',
       );
       const t1 = cli(["apply", "--yes"]);
       const toml2 = await readFile(miseFile, "utf8");
       check(
         "tools: false leaves a tool out and a new tool is added and installed",
         t1.code === 0 &&
-          !toml2.includes('"delta"') &&
+          !toml2.includes('"bat"') &&
           toml2.includes('"node" = "20"') &&
           existsSync(join(home, ".local", "share", "mise", "shims", "node")),
         t1.out + t1.err + toml2,
@@ -3439,7 +3420,7 @@ esac
       const offOut = cli(["shell", "bash"]).out;
       check(
         'toolManager "none" stops emitting mise activation',
-        !offOut.includes("activate bash") && offOut.includes("direnv hook"),
+        !offOut.includes("activate bash"),
       );
       cli(["apply", "--yes"]);
       check(

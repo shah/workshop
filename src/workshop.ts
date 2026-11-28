@@ -354,10 +354,6 @@ export const defaultTools = {
   fd: "latest",
   bat: "latest",
   fzf: "latest",
-  jq: "latest",
-  yq: "latest",
-  delta: "latest",
-  direnv: "latest",
   eza: "latest",
   zoxide: "latest",
   atuin: "latest",
@@ -3426,7 +3422,6 @@ export type ShellOp =
   | { kind: "dirhook" }
   | { kind: "wrap"; command: string; wrapper: string }
   | { kind: "mise"; binary: string }
-  | { kind: "direnv" }
   | { kind: "zoxide" }
   | { kind: "fzf" }
   | { kind: "atuin" }
@@ -3511,7 +3506,6 @@ export function shellOps(
   // first and attaches last, as its docs ask.
   if (shell === "bash" && !agent) ops.push({ kind: "ble", phase: "load" });
   if (toolManagerOn(config)) ops.push({ kind: "mise", binary: ctx.miseBinary });
-  if (config.tools?.["direnv"] !== false) ops.push({ kind: "direnv" });
   if (agent)
     for (const [name, value] of [
       ["GIT_PAGER", "cat"],
@@ -3778,10 +3772,6 @@ function renderPosix(shell: "bash" | "zsh", op: ShellOp): string[] {
         // Activate mise unless this shell already did; prefer a mise on PATH.
         `if [ -z "\${MISE_SHELL-}" ]; then __workshop_mise=$(command -v mise 2>/dev/null) || __workshop_mise=${quotePosix(op.binary)}; if [ -x "$__workshop_mise" ]; then eval "$("$__workshop_mise" activate ${shell})"; fi; unset __workshop_mise; fi`,
       ];
-    case "direnv":
-      return [
-        `if command -v direnv >/dev/null 2>&1 && ! type _direnv_hook >/dev/null 2>&1; then eval "$(direnv hook ${shell})"; fi`,
-      ];
     case "zoxide":
       return [
         `if command -v zoxide >/dev/null 2>&1 && ! type __zoxide_z >/dev/null 2>&1; then eval "$(zoxide init ${shell})"; ${defined("cdz")} || alias cdz=z; fi`,
@@ -3885,10 +3875,6 @@ function renderFish(op: ShellOp): string[] {
       return [
         `if not set -q MISE_SHELL; set -l __workshop_mise (command -s mise); or set __workshop_mise ${quoteFish(op.binary)}; if test -x "$__workshop_mise"; $__workshop_mise activate fish | source; end; end`,
       ];
-    case "direnv":
-      return [
-        `if command -sq direnv; and not functions -q __direnv_export_eval; direnv hook fish | source; end`,
-      ];
     case "zoxide":
       return [
         `if command -sq zoxide; and not functions -q __zoxide_z; zoxide init fish | source; functions -q cdz; or alias cdz z; end`,
@@ -3980,10 +3966,6 @@ function renderPwsh(op: ShellOp): string[] {
     case "zoxide":
       return [
         `if ((Get-Command zoxide -CommandType Application -ErrorAction SilentlyContinue) -and -not $global:__workshopZoxide) { $global:__workshopZoxide = $true; (& zoxide init powershell) -join "\`n" | Invoke-Expression; if (${undefinedCommand("cdz")}) { Set-Alias -Name cdz -Value z -Scope Global } }`,
-      ];
-    case "direnv":
-      return [
-        `if ((Get-Command direnv -CommandType Application -ErrorAction SilentlyContinue) -and -not $global:__workshopDirenv) { $global:__workshopDirenv = $true; (& direnv hook pwsh) -join "\`n" | Invoke-Expression }`,
       ];
     case "fzf":
     case "ble":
@@ -4488,22 +4470,6 @@ const tools: Tool[] = [
     },
   },
   {
-    name: "jq",
-    mise: "jq",
-    purpose: "JSON on the command line",
-    required: false,
-    advice: {
-      apt: "jq",
-      dnf: "jq",
-      pacman: "jq",
-      apk: "jq",
-      zypper: "jq",
-      brew: "jq",
-      winget: "jqlang.jq",
-      omarchy: "jq",
-    },
-  },
-  {
     name: "mise",
     purpose: "developer tool manager",
     required: false,
@@ -4513,22 +4479,6 @@ const tools: Tool[] = [
       brew: "mise",
       winget: "jdx.mise",
       omarchy: "mise",
-    },
-  },
-  {
-    name: "direnv",
-    mise: "direnv",
-    purpose: "per-directory environments (.envrc)",
-    required: false,
-    advice: {
-      apt: "direnv",
-      dnf: "direnv",
-      pacman: "direnv",
-      apk: "direnv",
-      zypper: "direnv",
-      brew: "direnv",
-      winget: "direnv.direnv",
-      omarchy: "direnv",
     },
   },
   {
@@ -4606,35 +4556,6 @@ const tools: Tool[] = [
       brew: "bat",
       winget: "sharkdp.bat",
       omarchy: "bat",
-    },
-  },
-  {
-    name: "yq",
-    mise: "yq",
-    purpose: "YAML on the command line",
-    required: false,
-    advice: {
-      pacman: "go-yq",
-      brew: "yq",
-      winget: "MikeFarah.yq",
-      omarchy: "go-yq",
-      fallback:
-        "workshop apply   # installs yq with mise (distro yq packages are a different tool)",
-    },
-  },
-  {
-    name: "delta",
-    mise: "delta",
-    purpose: "readable git diffs",
-    required: false,
-    advice: {
-      apt: "git-delta",
-      dnf: "git-delta",
-      pacman: "git-delta",
-      apk: "delta",
-      brew: "git-delta",
-      winget: "dandavison.delta",
-      omarchy: "git-delta",
     },
   },
   {

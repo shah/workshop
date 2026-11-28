@@ -71,16 +71,16 @@ into your account (no \`sudo\`) and keeps them current, on every OS. \`apply\`
 installs mise if it is missing, writes the tool list to
 \`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\` (your own \`config.toml\` wins), and
 runs \`mise install\`. It fails loudly if a tool is still missing.`),
-  p(`Default tools: \`gh\`, \`ripgrep\`, \`fd\`, \`bat\`, \`fzf\`, \`jq\`, \`yq\`, \`delta\`,
-\`direnv\` and \`eza\`. \`workshop shell\` activates mise and hooks direnv, so a \`.envrc\` in
-a project just works (\`direnv allow\` once). Change it in your private config:`),
+  p(`Default tools: \`gh\`, \`ripgrep\`, \`fd\`, \`bat\`, \`fzf\`, \`eza\`, \`zoxide\` and
+\`atuin\`. \`workshop shell\` activates mise, so a project's own \`mise.toml\` just
+works. Change the list in your private config:`),
   code("ts", `export default {
-  tools: { delta: false, node: "lts" }, // drop one, add one
+  tools: { bat: false, node: "lts" }, // drop one, add one
   // toolManager: { kind: "none" },     // turn mise and the tool list off
 };`),
   p(`\`bwrap\` and \`socat\` (needed by Claude Code's sandbox) are system packages, so
-\`workshop doctor\` advises them for your distribution instead. mise and direnv
-are not yet tested on native Windows.`),
+\`workshop doctor\` advises them for your distribution instead. mise is
+not yet tested on native Windows.`),
   h(3, `\`eza\`: \`ls\` and \`tree\` with colors and icons`),
   p(`\`eza\` is the maintained fork of \`exa\`, so \`exa\` is an alias for it. When it is
 installed, \`ls\`, \`ll\`, \`la\` and \`tree\` use it with colors, git status, folders
@@ -553,7 +553,7 @@ settings it only fills when you haven't set them: the Nerd Font terminal
 font, shell integration, scrollback, and final newline and trailing
 whitespace handling. A settings file with comments is never rewritten; it
 prints the keys for you to add. It also lists recommended extensions that are
-missing (Claude Code, Bun, direnv, TOML, YAML) as \`code --install-extension\`
+missing (Claude Code, Bun, TOML, YAML) as \`code --install-extension\`
 lines. Over SSH it fills the server's Machine settings instead (no terminal
 font: the VS Code on your own computer draws that, so run it there too). The
 command exists where VS Code does (\`code\` on PATH or a VS Code terminal).`),

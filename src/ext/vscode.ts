@@ -25,7 +25,6 @@ export const vscodeDefaults: JsonObject = {
 export const vscodeExtensions = [
   "anthropic.claude-code",
   "oven.bun-vscode",
-  "mkhl.direnv",
   "tamasfe.even-better-toml",
   "redhat.vscode-yaml",
 ] as const;

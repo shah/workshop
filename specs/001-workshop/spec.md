@@ -79,8 +79,8 @@ This is not an implementation plan.
 
 - Q: Which tool manager? → A: mise, on by default, configurable, with the
   README explaining it and how to turn it off (`toolManager: { kind: "none" }`).
-- Q: Install the tools? → A: Yes: gh, ripgrep, fd, bat, fzf, jq, yq, delta and
-  direnv. `bwrap` and `socat` stay distribution-package advice.
+- Q: Install the tools? → A: Yes: gh, ripgrep, fd, bat, fzf, eza, zoxide and
+  atuin (jq, yq, delta and direnv were dropped 2026-11-28; mise covers them per project). `bwrap` and `socat` stay distribution-package advice.
 - Q: GitHub? → A: Suggest `gh`, and after first login explain how to sign in
   before GitHub quietly stops working.
 - Q: SSH helpers? → A: `workshop ssh` shows keys, shows how to copy a key from
@@ -566,9 +566,8 @@ run changes nothing.
   tool list to `$XDG_CONFIG_HOME/mise/conf.d/workshop.toml`, run `mise install`
   last, and fail if a listed tool is still missing. A user's own mise
   `config.toml` wins. `tools: { name: false }` leaves a tool out.
-- **FR-028**: The default tools MUST be gh, ripgrep, fd, bat, fzf, jq, yq,
-  delta and direnv; `workshop shell` MUST activate mise and hook direnv for
-  each supported shell.
+- **FR-028**: The default tools MUST be gh, ripgrep, fd, bat, fzf, eza, zoxide
+  and atuin; `workshop shell` MUST activate mise for each supported shell.
 - **FR-029**: `workshop doctor` MUST report whether GitHub is signed in and, if
   not, give the exact next step (`gh auth login --web --git-protocol https`
   then `gh auth setup-git`); interactive shells MUST remind at most once a
