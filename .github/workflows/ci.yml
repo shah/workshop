@@ -27,10 +27,9 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Native Windows has never passed the full self-test, and Bun on Windows
-    # arm64 is new: report them, don't block on them yet. proxier's own
-    # tests below are blocking everywhere that is not Windows arm64.
-    continue-on-error: ${{ startsWith(matrix.os, 'windows') }}
+    # Windows 11 on x64 blocks like every other runner. Bun on Windows arm64
+    # is new and slow here: report it, don't block on it yet.
+    continue-on-error: ${{ matrix.os == 'windows-11-arm' }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,42 +48,6 @@ jobs:
       - name: proxier tests (parsers, policy, live services, provider, CLI)
         run: bun run unit
         shell: bash
-      - name: Windows diagnostics (why the fresh plan fails)
-        if: ${{ !cancelled() && startsWith(matrix.os, 'windows') }}
-        continue-on-error: true
-        shell: bash
-        run: |
-          export HOME="$RUNNER_TEMP/diag-home" USERPROFILE="$RUNNER_TEMP/diag-home"
-          mkdir -p "$HOME"
-          cat > "$RUNNER_TEMP/diag.ts" <<'EOF2'
-          const ws = await import(process.cwd().replaceAll("\\", "/") + "/src/workshop.ts");
-          try {
-            const ctx = ws.makeContext(process.env);
-            console.error("platform", ctx.platform, "home", ctx.home);
-            const effective = await ws.loadEffective(ctx);
-            console.error("effective ok");
-            const steps = await ws.plan(ctx, { effective });
-            console.error("steps", steps.length, steps.slice(0, 3).map((s) => s.kind + " " + s.label));
-          } catch (error) {
-            console.error("ERROR", error);
-          }
-          EOF2
-          bun --no-env-file "$RUNNER_TEMP/diag.ts" 2>&1 | head -30
-          cat > "$RUNNER_TEMP/diag2.ts" <<'EOF3'
-          process.on("exit", (c) => console.error("exit event", c));
-          const ws = await import(process.cwd().replaceAll("\\", "/") + "/src/workshop.ts");
-          for (const argv of [["whoami", "--json"], ["plan", "--json"]]) {
-            const code = await ws.main(argv);
-            console.error("main", argv.join(" "), "returned", code, "exitCode", process.exitCode);
-          }
-          EOF3
-          bun --no-env-file "$RUNNER_TEMP/diag2.ts" > "$RUNNER_TEMP/o2.txt" 2> "$RUNNER_TEMP/e2.txt"; echo "exit $?"; wc -c "$RUNNER_TEMP/o2.txt"; cat "$RUNNER_TEMP/e2.txt" | head -20
-          echo "--- whoami and plan --json from the CLI"
-          bun --no-env-file src/workshop.ts whoami --json | wc -c
-          bun --no-env-file src/workshop.ts plan --json | wc -c
-          bun --no-env-file src/workshop.ts plan --explain | wc -c
-          echo "--- real command, stdout and stderr to files"
-          bun --no-env-file src/workshop.ts plan > "$RUNNER_TEMP/o.txt" 2> "$RUNNER_TEMP/e.txt"; echo "exit $?"; wc -c "$RUNNER_TEMP/o.txt" "$RUNNER_TEMP/e.txt"
       - name: Self-test (plan, apply and every command, twice)
         if: ${{ !cancelled() }}
         run: bun run test
