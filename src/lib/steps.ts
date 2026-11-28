@@ -137,7 +137,8 @@ export function sha256Hex(bytes: Uint8Array): string {
 
 export async function sha256Of(path: string): Promise<string | undefined> {
   try {
-    return sha256Hex(new Uint8Array(await Bun.file(path).arrayBuffer()));
+    // node:fs rejects for a missing file; Bun.file().arrayBuffer() never settled on Windows when the folder was missing.
+    return sha256Hex(new Uint8Array(await readFile(path)));
   } catch {
     return undefined;
   }

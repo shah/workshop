@@ -2613,7 +2613,6 @@ export async function plan(
     steps.push({ kind: "directory", path, mode, label });
   };
 
-  traceMark("plan: begin");
   await directory(ctx.configDir, 0o700, "private config directory");
   await directory(ctx.profileDir, 0o700, "private profile.d");
   await directory(ctx.dataDir, 0o755, "installed CLI directory");
@@ -2624,7 +2623,6 @@ export async function plan(
 
   // The private config is seeded once and then never touched by apply,
   // except to restore mode 0600.
-  traceMark("plan: directories done");
   const configSource = await readText(ctx.configFile);
   if (configSource === undefined) {
     steps.push({
@@ -2683,10 +2681,8 @@ export async function plan(
         "Oh My Posh theme",
       )),
     );
-  traceMark("plan: config done");
   const posh = await planPosh(ctx, config);
   if (posh) steps.push(posh);
-  traceMark("plan: posh done");
   const tools = await planTools(ctx, config);
   steps.push(...tools.early);
 
@@ -2830,10 +2826,8 @@ export async function plan(
       )),
     );
 
-  traceMark("plan: shells done");
   steps.push(...(await planAgentDefaults(ctx, config)));
   steps.push(...(await planAgentsFile(ctx, config)));
-  traceMark("plan: agents done");
   steps.push(...(await planAtuin(ctx, config)));
 
   // Run from a git checkout, record which one and at what commit, so
@@ -8479,15 +8473,11 @@ export async function buildCli(
       const c = o.as
         ? makeContext({ ...ctx.env, WORKSHOP_FACTS: resolve(o.as) })
         : ctx;
-      traceMark("plan: start");
       const effective = await loadEffective(c);
-      traceMark("plan: effective loaded");
       if (o.explain) printExplain(c, effective, !!o.json);
       if (!(o.explain && o.json)) {
         const steps = await plan(c, { effective });
-        traceMark(`plan: ${steps.length} steps`);
         printSteps(c, steps, !!o.json);
-        traceMark("plan: printed");
       }
     });
 
@@ -9355,13 +9345,7 @@ export function commandTree(program: CommanderCommand, prefix = ""): string[] {
   );
 }
 
-/** Temporary: WORKSHOP_TRACE=1 marks progress on stderr (used to chase the silent Windows plan). */
-function traceMark(message: string): void {
-  if (process.env["WORKSHOP_TRACE"]) writeSync(2, `trace ${message}\n`);
-}
-
 export async function main(argv: string[]): Promise<number> {
-  traceMark(`main ${argv.join(" ")}`);
   const ctx = makeContext();
   try {
     // Fast paths: run at every shell start or tool launch, so no npm imports.
@@ -9408,9 +9392,7 @@ export async function main(argv: string[]): Promise<number> {
     }
     const only = root && !core.has(root) ? root : undefined;
     const program = await buildCli(ctx, { groups, only });
-    traceMark("parse");
     await program.parseAsync(["bun", "workshop", ...argv]);
-    traceMark("parsed");
     return typeof process.exitCode === "number" ? process.exitCode : 0;
   } catch (error) {
     console.error(`workshop: ${(error as Error).message}`);
@@ -9453,7 +9435,6 @@ function writeSynchronously(): void {
 if (import.meta.main) {
   writeSynchronously();
   void main(process.argv.slice(2)).then(async (code) => {
-    traceMark(`main returned ${code}`);
     await Promise.all([drained(process.stdout), drained(process.stderr)]);
     // Leave through the event loop so Windows can finish writing a large piped
     // output; the unref'd timer only forces the exit if something lingers.
