@@ -70,6 +70,19 @@ jobs:
           }
           EOF2
           bun --no-env-file "$RUNNER_TEMP/diag.ts" 2>&1 | head -30
+          cat > "$RUNNER_TEMP/diag2.ts" <<'EOF3'
+          process.on("exit", (c) => console.error("exit event", c));
+          const ws = await import(process.cwd().replaceAll("\\", "/") + "/src/workshop.ts");
+          for (const argv of [["whoami", "--json"], ["plan", "--json"]]) {
+            const code = await ws.main(argv);
+            console.error("main", argv.join(" "), "returned", code, "exitCode", process.exitCode);
+          }
+          EOF3
+          bun --no-env-file "$RUNNER_TEMP/diag2.ts" > "$RUNNER_TEMP/o2.txt" 2> "$RUNNER_TEMP/e2.txt"; echo "exit $?"; wc -c "$RUNNER_TEMP/o2.txt"; cat "$RUNNER_TEMP/e2.txt" | head -20
+          echo "--- whoami and plan --json from the CLI"
+          bun --no-env-file src/workshop.ts whoami --json | wc -c
+          bun --no-env-file src/workshop.ts plan --json | wc -c
+          bun --no-env-file src/workshop.ts plan --explain | wc -c
           echo "--- real command, stdout and stderr to files"
           bun --no-env-file src/workshop.ts plan > "$RUNNER_TEMP/o.txt" 2> "$RUNNER_TEMP/e.txt"; echo "exit $?"; wc -c "$RUNNER_TEMP/o.txt" "$RUNNER_TEMP/e.txt"
       - name: Self-test (plan, apply and every command, twice)
