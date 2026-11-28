@@ -7,7 +7,9 @@ root="$(mktemp -d)"
 export HOME="$root/home" USERPROFILE="$root/home"
 export XDG_CONFIG_HOME="$HOME/xdg-config" XDG_DATA_HOME="$HOME/xdg-data" XDG_CACHE_HOME="$HOME/xdg-cache" XDG_STATE_HOME="$HOME/xdg-state"
 mkdir -p "$HOME"
-unset CI # mise trusts everything when CI is set, which would hide the trust answers
+# mise trusts everything when CI or MISE_YES is set, and the CI action sets both
+# plus a trusted path, which would hide the trust answers.
+unset CI MISE_YES MISE_TRUSTED_CONFIG_PATHS
 probe() { echo; echo "::group::$*"; }
 end() { echo "::endgroup::"; }
 
@@ -20,10 +22,10 @@ mise config ls 2>&1 | head; end
 probe "Q1 trust: path-only or content-hash"
 d="$root/proj"; mkdir -p "$d"; cd "$d"
 printf '[env]\nFOO = "one"\n' > mise.toml
-echo "-- untrusted, non-interactive:"; MISE_YES=0 mise env 2>&1 | head -5
+echo "-- untrusted, non-interactive (expect a trust error):"; mise env 2>&1 | head -5
 mise trust "$d/mise.toml" 2>&1; echo "-- trusted:"; mise env 2>&1 | grep FOO
 printf '[env]\nFOO = "one"\nBAR = "two"\n' > mise.toml
-echo "-- edited after trust (BAR present means trust survived the edit):"; mise env 2>&1 | head -5
+echo "-- edited after trust (BAR printed = trust survived the edit; an error = it did not):"; mise env 2>&1 | head -5
 mise trust --show 2>&1 | head; end
 
 probe "Q6 MISE_SAFE=1 on a trusted directory"
@@ -58,13 +60,13 @@ fzf = "latest"
 yq = "latest"
 delta = "latest"
 direnv = "latest"
-eza = "latest"
+"aqua:eza-community/eza" = "latest"
 bun = "1.4.4"
 T
 mise trust >/dev/null 2>&1
-mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64,windows-x64,windows-arm64 2>&1 | tail -15
+for try in 1 2; do mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64,windows-x64,windows-arm64 2>&1 | tail -8 && [ -f mise.lock ] && break; echo "-- retry $try"; done
 echo "-- lock file entries without a checksum:"; grep -c "checksum" mise.lock; grep -B3 -A6 "oh-my-posh" mise.lock | head -30
-for t in oh-my-posh jq gh ripgrep fd bat fzf yq delta direnv eza bun; do echo "== $t"; mise tool "$t" 2>&1 | grep -iE "backend|security|provenance|checksum" ; done
+for t in oh-my-posh jq gh ripgrep fd bat fzf yq delta direnv aqua:eza-community/eza bun; do echo "== $t"; mise tool "$t" 2>&1 | grep -iE "backend|security|provenance|checksum" ; done
 echo "-- locked install:"; MISE_LOCKED=1 mise install 2>&1 | tail -5; end
 
 probe "Q5 install-script generator and its checksum handling"
@@ -79,6 +81,7 @@ sops = "latest"
 T
 mise trust >/dev/null 2>&1; mise install 2>&1 | tail -2
 eval "$(mise env --shell bash 2>/dev/null)" 2>/dev/null
+mkdir -p "$XDG_CONFIG_HOME/mise"
 mise x -- age-keygen -o "$XDG_CONFIG_HOME/mise/age.txt" 2>&1 | tail -2
 pub="$(mise x -- age-keygen -y "$XDG_CONFIG_HOME/mise/age.txt" 2>/dev/null)"
 printf '{"DEMO_SECRET":"s3cret-value"}\n' > plain.json
@@ -92,5 +95,5 @@ printf '[env]\n_.file = { path = ".env.json", redact = true }\n[tasks.show]\nrun
 mise run show 2>&1 | head -5; end
 
 probe "windows_shim_mode and offline settings"
-mise settings ls 2>&1 | grep -iE "windows_shim_mode|offline|locked|minimum_release_age|task" | head; end
+mise settings ls -a 2>&1 | grep -iE "windows_shim_mode|offline|locked|minimum_release_age|task_run|self_update" | head -20; end
 echo "spike done"
