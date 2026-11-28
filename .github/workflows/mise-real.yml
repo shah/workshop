@@ -58,7 +58,10 @@ jobs:
         run: |
           mise="$HOME/.local/share/workshop/bin/mise"
           "$mise" ls
-          for t in bun gh rg fd bat fzf eza zoxide atuin oh-my-posh; do
+          tools="bun gh rg fd bat fzf eza zoxide atuin oh-my-posh"
+          # Atuin has no Intel macOS build; workshop leaves it out there.
+          if [ "$(uname -s)-$(uname -m)" = Darwin-x86_64 ]; then tools="${tools/atuin /}"; fi
+          for t in $tools; do
             printf '%s: ' "$t"
             "$mise" exec -- "$t" --version | head -1
           done
