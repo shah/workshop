@@ -9482,5 +9482,11 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 // No top-level await: the self-test and tools/gen.ts import this module.
+// Piped output is asynchronous on Windows: wait for both streams to drain before exiting, or it is lost.
+const drained = (stream: NodeJS.WriteStream): Promise<void> =>
+  new Promise((done) => stream.write("", () => done()));
 if (import.meta.main)
-  void main(process.argv.slice(2)).then((code) => process.exit(code));
+  void main(process.argv.slice(2)).then(async (code) => {
+    await Promise.all([drained(process.stdout), drained(process.stderr)]);
+    process.exit(code);
+  });
