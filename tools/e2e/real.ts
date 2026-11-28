@@ -145,16 +145,23 @@ const proxier = [
   join(import.meta.dir, "../../src/ext/proxier.ts"),
 ];
 
-function generated(target: string, name: string): string {
+/** Asynchronous on purpose: the demo service lives in this process and must answer proxier's probes. */
+async function generated(target: string, name: string): Promise<string> {
   const out = join(root, `out-${target}`);
-  const done = Bun.spawnSync([...proxier, "write", out], {
+  const child = Bun.spawn([...proxier, "write", out], {
     env: { ...process.env, ...proxierEnv, PROXIER_TARGET: target },
+    stdout: "pipe",
+    stderr: "pipe",
   });
-  if (done.exitCode !== 0)
-    throw new Error(`write ${target} failed: ${done.stderr.toString()}`);
+  const [said, errors, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (code !== 0) throw new Error(`write ${target} failed: ${errors}`);
   const file = join(out, name);
   console.log(
-    `--- proxier write (${target}) said:\n${done.stdout.toString()}${done.stderr.toString()}\n--- ${name}:\n${existsSync(file) ? readFileSync(file, "utf8") : "(not written)"}\n---`,
+    `--- proxier write (${target}) said:\n${said}${errors}\n--- ${name}:\n${existsSync(file) ? readFileSync(file, "utf8") : "(not written)"}\n---`,
   );
   return file;
 }
@@ -181,7 +188,7 @@ try {
       break;
     }
     case "traefik-file": {
-      const file = generated("traefik", "proxier.yml");
+      const file = await generated("traefik", "proxier.yml");
       const dir = join(root, "dynamic");
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "proxier.yml"), readFileSync(file));
@@ -202,7 +209,7 @@ try {
       break;
     }
     case "caddy": {
-      const file = generated("caddy", "proxier.caddy.json");
+      const file = await generated("caddy", "proxier.caddy.json");
       const config: unknown = JSON.parse(readFileSync(file, "utf8"));
       // The emitted server listens on :443 for real use; here a plain port.
       for (const server of serversOf(config)) {
@@ -222,7 +229,7 @@ try {
     }
     case "nginx": {
       const fragment = readFileSync(
-        generated("nginx", "proxier.conf"),
+        await generated("nginx", "proxier.conf"),
         "utf8",
       ).replace("listen 80;", `listen 127.0.0.1:${ports.front};`);
       const include = join(root, "proxier.conf");
