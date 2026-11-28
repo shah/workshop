@@ -281,6 +281,20 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         list,
       );
     }
+    {
+      const launcher = await readFile(
+        join(home, ".local", "bin", "workshop"),
+        "utf8",
+      ).catch(() => "");
+      check(
+        "the launcher finds Bun when it runs (mise shim, PATH, mise), and never records the Bun that installed it",
+        launcher.includes("/shims/bun") &&
+          launcher.includes("exec bun ") &&
+          launcher.includes("exec bun@latest") &&
+          !launcher.includes(bun.replaceAll("\\", "/")),
+        launcher,
+      );
+    }
     const apply2 = cli(["apply", "--yes"]);
     check(
       "second apply reports no changes",

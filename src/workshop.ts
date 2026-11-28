@@ -2301,11 +2301,24 @@ function themeSource(): string {
 function wrapperScripts(
   ctx: Context,
 ): Array<{ path: string; content: string }> {
-  const bun = process.execPath;
+  // Bun is found when the launcher runs, never recorded: the Bun that ran apply
+  // may be gone by then (an old install, or a version mise has since replaced).
+  const script = ctx.installedScript.replaceAll("\\", "/");
+  const shim = join(ctx.miseShims, isWindows ? "bun.exe" : "bun").replaceAll(
+    "\\",
+    "/",
+  );
+  const mise = ctx.miseBinary.replaceAll("\\", "/");
   const posix = [
     "#!/bin/sh",
     "# Managed by workshop. `workshop apply` rewrites this file.",
-    `exec ${quotePosix(bun.replaceAll("\\", "/"))} --no-env-file ${quotePosix(ctx.installedScript.replaceAll("\\", "/"))} "$@"`,
+    "# Bun comes from mise: its shim first, then any Bun on PATH, then mise itself.",
+    `if [ -x ${quotePosix(shim)} ]; then exec ${quotePosix(shim)} --no-env-file ${quotePosix(script)} "$@"; fi`,
+    `if command -v bun >/dev/null 2>&1; then exec bun --no-env-file ${quotePosix(script)} "$@"; fi`,
+    `m=$(command -v mise 2>/dev/null || true); [ -n "$m" ] || m=${quotePosix(mise)}`,
+    `if [ -x "$m" ]; then exec "$m" exec bun@latest -- bun --no-env-file ${quotePosix(script)} "$@"; fi`,
+    'echo "workshop: Bun was not found. Install mise (https://mise.jdx.dev), then run: mise use -g bun" >&2',
+    "exit 127",
     "",
   ].join("\n");
   const scripts = [
@@ -2313,7 +2326,7 @@ function wrapperScripts(
     { path: ctx.aliasWrapper, content: posix },
   ];
   if (isWindows) {
-    const cmd = `@echo off\r\nrem Managed by workshop. \`workshop apply\` rewrites this file.\r\n"${bun}" --no-env-file "${ctx.installedScript}" %*\r\n`;
+    const cmd = `@echo off\r\nrem Managed by workshop. \`workshop apply\` rewrites this file.\r\nset "WORKSHOP_BUN=${join(ctx.miseShims, "bun.exe")}"\r\nif not exist "%WORKSHOP_BUN%" set "WORKSHOP_BUN=bun"\r\n"%WORKSHOP_BUN%" --no-env-file "${ctx.installedScript}" %*\r\n`;
     scripts.push(
       { path: ctx.windowsWrapper, content: cmd },
       { path: ctx.windowsAliasWrapper, content: cmd },
