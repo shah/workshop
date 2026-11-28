@@ -155,22 +155,17 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       // Posh build is fetched (and checksum-verified) at most once per run.
       XDG_CACHE_HOME: join(root, "cache"),
       MISE_DATA_DIR: join(root, "mise-data"),
-      // mise's attestation check keeps its TUF cache in the user's cache folder,
-      // which Windows resolves from these; a temporary HOME alone leaves it blank.
+      // On Windows mise's attestation check cannot find a cache folder once
+      // USERPROFILE is a temporary one, so the test turns that check off there.
+      // mise-real.yml installs the same tools with the check on, in a real profile.
       ...(process.platform === "win32"
-        ? {
-            LOCALAPPDATA: join(root, "cache", "localappdata"),
-            APPDATA: join(root, "cache", "appdata"),
-          }
+        ? { MISE_AQUA_GITHUB_ATTESTATIONS: "false" }
         : {}),
       ...(githubToken === undefined ? {} : { MISE_GITHUB_TOKEN: githubToken }),
       // Shell greetings (doctor, update check) are tested on their own below.
       WORKSHOP_GREET: "0",
     };
   };
-  if (process.platform === "win32")
-    for (const d of ["localappdata", "appdata"])
-      await mkdir(join(root, "cache", d), { recursive: true });
   await writeFile(
     join(root, "gitconfig"),
     "[user]\n\tname = workshop test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n",
