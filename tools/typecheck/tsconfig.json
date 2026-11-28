@@ -25,7 +25,7 @@
   "include": [
     "../../src/**/*.ts",
     "../../packages/**/*.ts",
-    "../../tools/*.ts",
+    "../../tools/**/*.ts",
     "../../model/**/*.ts",
     "./*.ts"
   ]
