@@ -524,25 +524,28 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       "config check never prints values",
       !cli(["config", "check"]).out.includes("secret-value"),
     );
-    const applied = cli(["apply", "--yes"]);
-    const miseToml = await readFile(
-      join(home, ".config", "mise", "conf.d", "workshop.toml"),
-      "utf8",
-    ).catch(() => "");
-    check(
-      "apply points mise at the secrets file with redact on",
-      applied.code === 0 &&
-        miseToml.includes("_.file") &&
-        miseToml.includes("secrets.env.json") &&
-        miseToml.includes("redact = true"),
-      applied.out + applied.err + miseToml,
-    );
-    const again = cli(["apply", "--yes"]);
-    check(
-      "apply again has no changes",
-      again.out.includes("No changes needed."),
-      again.out + again.err,
-    );
+    // On Windows mise cannot decrypt under a temporary USERPROFILE; mise-real.yml runs these in a real profile.
+    if (process.platform !== "win32") {
+      const applied = cli(["apply", "--yes"]);
+      const miseToml = await readFile(
+        join(home, ".config", "mise", "conf.d", "workshop.toml"),
+        "utf8",
+      ).catch(() => "");
+      check(
+        "apply points mise at the secrets file with redact on",
+        applied.code === 0 &&
+          miseToml.includes("_.file") &&
+          miseToml.includes("secrets.env.json") &&
+          miseToml.includes("redact = true"),
+        applied.out + applied.err + miseToml,
+      );
+      const again = cli(["apply", "--yes"]);
+      check(
+        "apply again has no changes",
+        again.out.includes("No changes needed."),
+        again.out + again.err,
+      );
+    }
     check(
       "no shell init code carries a secret value",
       !cli(["shell", "bash"]).out.includes("secret-value"),
