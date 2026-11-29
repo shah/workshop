@@ -99,8 +99,10 @@ Rules for a person or an AI agent changing anything in this repository.
   them.
 - `workshop.omp.json` is the coach theme from
   github.com/strategy-coach/workspaces-host
-  (`dot_config/oh-my-posh/coach.omp.json`), kept byte-for-byte. Don't edit
-  or reformat it; `.prettierignore` keeps `bun fmt` away from it.
+  (`dot_config/oh-my-posh/coach.omp.json`) with one change: the path segment's
+  template shows a host icon and `owner/repo` for folders under
+  `$WORKSPACES_HOME/<host>/`. Keep every other byte as upstream, and don't
+  reformat it; `.prettierignore` keeps `bun fmt` away from it.
 - Every command has an entry in `commandEffects` (a `Record<CommandName, …>`,
   so the compiler insists). A `query` command MUST take `--json`; the
   self-test checks it. Exit codes: 0 success, 1 failure, 2 usage error.

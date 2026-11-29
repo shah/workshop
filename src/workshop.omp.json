@@ -21,7 +21,7 @@
             "style": "full"
           },
           "style": "powerline",
-          "template": " \uf07c {{ .Path }} ",
+          "template": "{{ $ws := or .Env.WORKSPACES_HOME (printf \"%s/workspaces\" (or .Env.HOME .Env.USERPROFILE)) }}{{ $pre := printf \"%s/\" $ws }}{{ if and (hasPrefix $pre .PWD) (ne .PWD $ws) }}{{ $rest := trimPrefix $pre .PWD }}{{ $host := regexFind \"^[^/]+\" $rest }}{{ $in := trimPrefix (printf \"%s/\" $host) $rest }}{{ if eq $in $rest }}{{ $in = \"\" }}{{ end }}{{ $repo := regexFind \"^[^/]+/[^/]+\" $in }}{{ $sub := trimPrefix $repo $in }} {{ if eq $host \"github.com\" }}\uf09b{{ else if eq $host \"gitlab.com\" }}\uf296{{ else if eq $host \"bitbucket.org\" }}\uf171{{ else }}\ue702{{ end }} {{ if $in }}<#fce94f>{{ if $repo }}{{ $repo }}{{ else }}{{ $in }}{{ end }}</>{{ $sub }}{{ end }} {{ else }} \uf07c {{ .Path }} {{ end }}",
           "type": "path"
         },
         {

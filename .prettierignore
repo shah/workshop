@@ -1,4 +1,4 @@
-# Kept byte-for-byte as published upstream (strategy-coach/workspaces-host coach.omp.json).
+# The coach theme (strategy-coach/workspaces-host coach.omp.json) plus the path template; keep the formatting.
 src/workshop.omp.json
 # Generated from model/; never edited by hand.
 README.md
