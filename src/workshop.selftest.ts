@@ -166,6 +166,8 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
             MISE_AQUA_MINISIGN: "false",
             // mise finds its default age key through the real profile folder, not USERPROFILE.
             MISE_SOPS_AGE_KEY_FILE: join(home, ".config", "mise", "age.txt"),
+            // And it only treats a config folder as global when told which one it is.
+            MISE_CONFIG_DIR: join(home, ".config", "mise"),
           }
         : {}),
       ...(githubToken === undefined ? {} : { MISE_GITHUB_TOKEN: githubToken }),
