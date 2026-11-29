@@ -537,9 +537,11 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         miseToml.includes("redact = true"),
       applied.out + applied.err + miseToml,
     );
+    const again = cli(["apply", "--yes"]);
     check(
       "apply again has no changes",
-      cli(["apply", "--yes"]).out.includes("No changes needed."),
+      again.out.includes("No changes needed."),
+      again.out + again.err,
     );
     check(
       "no shell init code carries a secret value",
