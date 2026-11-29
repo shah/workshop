@@ -65,6 +65,18 @@ jobs:
             printf '%s: ' "$t"
             "$mise" exec -- "$t" --version | head -1
           done
+      - name: A project that sets locked = true is not tripped by workshop's tools
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mise="$HOME/.local/share/workshop/bin/mise"
+          dir=$(mktemp -d)
+          cd "$dir"
+          printf '[settings]\nlocked = true\n' > mise.toml
+          "$mise" trust >/dev/null
+          out=$("$mise" install 2>&1) || { echo "$out"; exit 1; }
+          echo "$out"
+          ! echo "$out" | grep -q 'not in the lockfile'
       - name: Secrets round trip (age-encrypted SOPS, loaded by mise)
         if: runner.os != 'Windows'
         shell: bash

@@ -2022,6 +2022,10 @@ export function miseToolsToml(
           "",
         ]
       : []),
+    "[settings]",
+    "# A project that sets `locked = true` must not demand that these global tools be in its lockfile.",
+    'locked_scopes = ["project"]',
+    "",
     "[tools]",
     ...tools.map(
       ([name, version]) =>
