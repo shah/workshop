@@ -519,10 +519,34 @@ first update from an older version) gets the exact line to run instead:
 \`eval "$(workshop shell bash)"\`, \`workshop shell fish | source\` or
 \`workshop shell pwsh | Out-String | Invoke-Expression\`. Logging out and in
 always works.`),
+  h(2, "Where mise stops and workshop starts"),
+  p(`mise 2026.11 does a lot more than tools: \`mise bootstrap\`, \`[dotfiles]\`,
+\`[shell_alias]\`, \`[bootstrap.repos]\`, tasks, \`mise mcp\` and \`mise ssh\`.
+workshop uses a mise feature wherever it reaches every platform workshop does
+(Debian 13, Windows 11 with PowerShell, macOS). Reviewed 2026-11-28, from mise's
+own documentation:`),
+  table(
+    ["mise feature", "What workshop does", "Why"],
+    [
+      ["Tools (\`[tools]\`, \`mise install\`, shims, \`mise activate\`)", "Uses it for every tool, Bun and Oh My Posh included", "This is the core"],
+      ["\`mise trust\`, \`MISE_SAFE\`, \`MISE_ENV\`, \`mise.toml\`", "Uses them for per-directory settings and agents", "Nothing to add"],
+      ["Tasks (\`[tasks]\`) and \`mise mcp\`", "Uses them for this repository's own tasks: \`mise run check\`, \`mise run all\`", "Also gives an AI agent in the checkout the same tasks through \`mise mcp\`"],
+      ["\`[shell_alias]\`", "Keeps its own alias emission", "It covers bash, zsh and fish only, and workshop must give PowerShell the same aliases"],
+      ["\`mise bootstrap\` and \`[dotfiles]\` (files, blocks, repos, activation, login shell)", "Keeps \`apply\`, \`update\` and \`uninstall\`", "Its file and remote parts are Unix-only, activation covers bash, zsh and fish, and workshop's one model must work the same on all four shells and Windows"],
+      ["\`mise generate install-script\`", "Keeps the hand-written bootstraps", "It fetches checksums from the release at run time; the bootstraps pin the SHA-256 in this repository"],
+      ["\`mise ssh --github-relay-read-only\`", "Recommended, not wrapped", "On a Linux or macOS server that needs to read private repositories, \`mise ssh --github-relay-read-only --github-relay-repo OWNER/REPO <host>\` lends it your GitHub read access for one session, without copying a token. Not supported on Windows"],
+      ["\`mise bootstrap remote\`", "Not used", "Windows hosts are not supported"],
+      ["Age encryption of env values", "Keeps its SOPS file", "mise marks it experimental; workshop uses only stable features"],
+      ["\`mise lock\`", "Not used", "A lockfile would stop tools following the latest release"],
+    ],
+  ),
+  p(`Revisit this table when mise's PowerShell and Windows support catches up.`),
   h(2, "Maintaining it"),
   p(`See [\`AGENTS.md\`](AGENTS.md). Nothing descriptive is written by hand:
 this README, AGENTS.md, the specification, the profile guides and the ontology
 are rendered from typed TypeScript in \`model/\` by \`bun run gen\`, and
 \`bun run check\` fails when a generated file is stale. \`bun run setup\`
-installs a git hook that regenerates them on commit.`),
+installs a git hook that regenerates them on commit. This repository has its own
+\`mise.toml\`: \`mise trust\`, then \`mise tasks\` lists \`gen\`, \`check\`, \`unit\`,
+\`test\`, \`fmt\` and \`all\` (everything CI runs).`),
 ];

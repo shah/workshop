@@ -487,6 +487,10 @@ and atuin; \`workshop shell\` MUST activate mise for each supported shell.`),
   fr("FR-096", `\`workshop doctor\` MUST relay \`mise doctor --json\` as one "mise setup"
 row (a warning when mise reports a problem or is not activated, never a failure),
 show each tool once, and end with a short tour of mise commands in text mode only.`),
+  fr("FR-097", `The repository MUST have a \`mise.toml\` that installs Bun and defines
+the tasks \`gen\`, \`check\`, \`unit\`, \`test\`, \`fmt\` and \`all\`, and the README MUST say
+which mise features workshop uses and which it does not, with the reason
+(section "Where mise stops and workshop starts").`),
   fr("FR-029", `\`workshop doctor\` MUST report whether GitHub is signed in and, if
 not, give the exact next step (\`gh auth login --web --git-protocol https\`
 then \`gh auth setup-git\`); interactive shells MUST remind at most once a
@@ -607,6 +611,7 @@ in their own private repositories.`,
       ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],
       ["FR-076, FR-077", `Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")`],
       ["FR-094", `Shahid N. Shah, direct statement, 2026-11-28 ("finish whatever is unfinished"; ssh extraction from the approved plan)`],
+      ["FR-097", `Shahid N. Shah, direct statement, 2026-11-28 ("aggressive adversarial review ... be creative about how mise can and should be utilized"; "proceed with all")`],
       ["FR-096", `Shahid N. Shah, direct statements, 2026-11-28 ("should doctor wrap mise commands"; "add at the end of doctor some colorful examples of how to interrogate mise")`],
       ["FR-095", `Shahid N. Shah, direct statement, 2026-11-28 ("Run real Traefik and other deps in CI/CD that's not in the critical path during development")`],
       ["FR-093", `Shahid N. Shah, direct statement, 2026-11-28 (a thin AGENTS.md in $HOME by default so an agent that joins knows how to operate the workshop; configurable location and on/off; never overwrite unless it is ours)`],

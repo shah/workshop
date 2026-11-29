@@ -76,6 +76,12 @@ with its top-level selector kind, read from the file itself.`,
 \`State\` and validated on read; damaged state is treated as empty. Shell
 greetings (\`workshop shell <shell> --greet\`) write only to stderr and must
 never fail a shell.`,
+    `Before building anything, check whether mise already does it. The README
+section "Where mise stops and workshop starts" lists what was reviewed and why
+\`[shell_alias]\`, \`mise bootstrap\` and \`[dotfiles]\` are not used yet: they stop at
+bash, zsh and fish and at Unix files, and workshop must work in PowerShell on
+Windows 11. Revisit it when that changes. The repository's own tasks are in
+\`mise.toml\` (\`mise run check\`, \`mise run all\`).`,
     `mise owns the developer tools. workshop owns only
 \`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\`; never touch the user's
 \`config.toml\`. The \`tools\` step (\`mise install\`) runs last. Bumping

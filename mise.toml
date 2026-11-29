@@ -1,0 +1,29 @@
+# This repository's own mise config: the tools and the everyday tasks.
+# Run `mise trust` once, then `mise tasks` to list them and `mise run check` to run one.
+# `mise mcp` (started in this folder) offers the same tasks to an AI agent.
+[tools]
+bun = "latest"
+
+[tasks.gen]
+description = "Regenerate README.md, AGENTS.md, the spec, guides and the ontology from model/"
+run = "bun run gen"
+
+[tasks.check]
+description = "The gate: types, typing rules, generated files up to date, bootstrap pins, ontology"
+run = "bun run check"
+
+[tasks.unit]
+description = "Unit tests (lib, packages, proxier)"
+run = "bun run unit"
+
+[tasks.test]
+description = "The self-test: plan, apply and every command, twice, against the real mise"
+run = "bun run test"
+
+[tasks.fmt]
+description = "Format the sources"
+run = "bun fmt src bin model packages tools/gen.ts tools/ontology.ts tools/check.ts tools/setup.ts tools/typecheck/lint.ts"
+
+[tasks.all]
+description = "Everything CI runs, in order"
+depends = ["fmt", "gen", "check", "unit", "test"]
