@@ -53,6 +53,14 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then pwsh -File install/bootstrap.ps1 | tee second.txt
           else sh install/bootstrap.sh | tee second.txt; fi
           grep -q "No changes needed." second.txt
+      - name: The bootstrap ignores a project that sets locked = true
+        shell: bash
+        run: |
+          root=$PWD
+          mkdir "$RUNNER_TEMP/locked" && cd "$RUNNER_TEMP/locked"
+          printf '[settings]\nlocked = true\n' > mise.toml
+          if [ "$RUNNER_OS" = Windows ]; then pwsh -File "$root/install/bootstrap.ps1"
+          else sh "$root/install/bootstrap.sh"; fi
       - name: The tools run
         shell: bash
         run: |

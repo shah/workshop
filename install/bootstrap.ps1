@@ -98,9 +98,18 @@
     if ($found -and (Test-BunVersion $found.Source)) { return @($found.Source) }
     $mise = Install-Mise
     Say "installing the latest Bun with mise"
-    & $mise exec bun@latest -- bun --version | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "mise could not install Bun." }
-    return @($mise, 'exec', 'bun@latest', '--', 'bun')
+    # Run from the home folder with no project settings: a project's mise.toml (say, locked = true) must not affect this.
+    Push-Location $HOME
+    $oldLocked = $env:MISE_LOCKED
+    try {
+      $env:MISE_LOCKED = '0'
+      $path = & $mise exec bun@latest -- where.exe bun | Select-Object -First 1
+      if ($LASTEXITCODE -ne 0 -or -not $path) { throw "mise could not install Bun." }
+    } finally {
+      if ($null -eq $oldLocked) { Remove-Item Env:MISE_LOCKED -ErrorAction SilentlyContinue } else { $env:MISE_LOCKED = $oldLocked }
+      Pop-Location
+    }
+    return @($path)
   }
 
   function Add-UserPath([string]$Directory) {

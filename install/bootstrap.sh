@@ -145,8 +145,9 @@ ensure_bun() {
   say "installing the latest Bun with mise"
   hint=
   [ -f /etc/alpine-release ] && hint=" (on Alpine, first: apk add libstdc++ libgcc)"
-  "$MISE" exec bun@latest -- bun --version >/dev/null || die "mise could not install Bun$hint"
-  RUN_BUN="$MISE exec bun@latest -- bun"
+  # Run from $HOME with no project settings: a project's mise.toml (say, locked = true) must not affect this.
+  RUN_BUN=$(cd "$HOME" && MISE_LOCKED=0 "$MISE" exec bun@latest -- sh -c 'command -v bun') || die "mise could not install Bun$hint"
+  [ -x "$RUN_BUN" ] || die "mise could not install Bun$hint"
 }
 
 workspaces_root() { # $WORKSPACES_HOME, else ~/Work on Omarchy, else ~/workspaces
