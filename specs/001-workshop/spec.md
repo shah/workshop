@@ -506,6 +506,9 @@ run changes nothing.
   `config.toml` wins. `tools: { name: false }` leaves a tool out.
 - **FR-028**: The default tools MUST be gh, ripgrep, fd, bat, fzf, eza, zoxide
   and atuin; `workshop shell` MUST activate mise for each supported shell.
+- **FR-096**: `workshop doctor` MUST relay `mise doctor --json` as one "mise setup"
+  row (a warning when mise reports a problem or is not activated, never a failure),
+  show each tool once, and end with a short tour of mise commands in text mode only.
 - **FR-029**: `workshop doctor` MUST report whether GitHub is signed in and, if
   not, give the exact next step (`gh auth login --web --git-protocol https`
   then `gh auth setup-git`); interactive shells MUST remind at most once a
@@ -635,6 +638,7 @@ run changes nothing.
 | FR-073 to FR-075       | Shahid N. Shah, direct statements, 2026-11-27 (`workshop profile catalog`; a `profile.d/*.ts.md` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")                                     |
 | FR-076, FR-077         | Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")                                                                                                               |
 | FR-094                 | Shahid N. Shah, direct statement, 2026-11-28 ("finish whatever is unfinished"; ssh extraction from the approved plan)                                                                                                                                                                                                             |
+| FR-096                 | Shahid N. Shah, direct statements, 2026-11-28 ("should doctor wrap mise commands"; "add at the end of doctor some colorful examples of how to interrogate mise")                                                                                                                                                                  |
 | FR-095                 | Shahid N. Shah, direct statement, 2026-11-28 ("Run real Traefik and other deps in CI/CD that's not in the critical path during development")                                                                                                                                                                                      |
 | FR-093                 | Shahid N. Shah, direct statement, 2026-11-28 (a thin AGENTS.md in $HOME by default so an agent that joins knows how to operate the workshop; configurable location and on/off; never overwrite unless it is ours)                                                                                                                 |
 | FR-092                 | Shahid N. Shah, direct statement, 2026-11-28 (`workshop pins`, proposing new Bun, Oh My Posh and mise versions for review, "all the 'Other changes worth making'")                                                                                                                                                                |

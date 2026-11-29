@@ -84,7 +84,9 @@ older. Change the list in your private config:`),
   tools: { bat: false, node: "lts" }, // drop one, add one
 };`),
   p(`\`bwrap\` and \`socat\` (needed by Claude Code's sandbox) are system packages, so
-\`workshop doctor\` advises them for your distribution instead. mise is
+\`workshop doctor\` advises them for your distribution instead. \`doctor\` also
+relays mise's own health check (\`mise doctor --json\`) as one "mise setup" row,
+and ends with a short tour of mise commands. mise is
 tested on native Windows 11 (x64 and Arm) by the real-mise CI workflow.`),
   h(3, `\`eza\`: \`ls\` and \`tree\` with colors and icons`),
   p(`\`eza\` is the maintained fork of \`exa\`, so \`exa\` is an alias for it. When it is

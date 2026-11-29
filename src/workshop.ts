@@ -4104,6 +4104,7 @@ const tools: Tool[] = [
   },
   {
     name: "oh-my-posh",
+    mise: "oh-my-posh",
     versionArgs: ["version"],
     purpose: "prompt theme",
     required: false,
@@ -4111,7 +4112,7 @@ const tools: Tool[] = [
       brew: "jandedobbeleer/oh-my-posh/oh-my-posh",
       winget: "JanDeDobbeleer.OhMyPosh",
       omarchy: "oh-my-posh",
-      // Elsewhere workshop apply installs a pinned build itself (see doctor).
+      // workshop apply installs it through mise (see doctor).
       fallback:
         "curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d ~/.local/bin",
     },
@@ -4399,6 +4400,45 @@ function ghHasToken(gh: string, env: Env): boolean {
   }
 }
 
+/**
+ * What `mise doctor --json` complains about, as short sentences (empty when it
+ * is happy), or undefined when mise could not be asked. mise decides what is
+ * wrong; workshop only relays it.
+ */
+export function miseComplaints(
+  binary: string,
+  env: Env,
+): { complaints: string[]; note?: string } | undefined {
+  try {
+    const r = Bun.spawnSync([binary, "doctor", "--json"], {
+      env,
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      timeout: 20_000,
+    });
+    const report: unknown = JSON.parse(r.stdout.toString());
+    if (!isObject(report)) return undefined;
+    const complaints: string[] = [];
+    if (report["activated"] === false)
+      complaints.push(
+        'not activated in this shell (open a new shell, or run `eval "$(workshop shell bash)"`)',
+      );
+    for (const key of ["problems", "warnings"])
+      for (const item of Array.isArray(report[key]) ? report[key] : [])
+        if (typeof item === "string") complaints.push(item);
+    const update = report["self_update_available"];
+    return {
+      complaints,
+      ...(update
+        ? { note: "a newer mise is available (mise self-update)" }
+        : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 async function doctor(ctx: Context): Promise<{
   checks: Check[];
   advice: string[];
@@ -4465,7 +4505,7 @@ async function doctor(ctx: Context): Promise<{
   const wanted = new Map(wantedTools(config));
   const missing: Tool[] = []; // need a system package
   const byApply: string[] = []; // `workshop apply` will install these
-  const inList = new Set<string>();
+  const inList = new Set<string>(["bun"]); // Bun has its own row above
   const find = (tool: Tool): string | null =>
     Bun.which(tool.name, { PATH }) ??
     (tool.name === "oh-my-posh" && existsSync(ctx.poshBinary)
@@ -4505,6 +4545,20 @@ async function doctor(ctx: Context): Promise<{
     row(name, "from your tools list", found, "warn");
     if (!found) byApply.push(name);
   }
+
+  // mise's own verdict on its setup, relayed as one row.
+  const miseBin = Bun.which("mise", { PATH: envPath }) ?? ctx.miseBinary;
+  const health = existsSync(miseBin)
+    ? miseComplaints(miseBin, ctx.env)
+    : undefined;
+  if (health)
+    checks.push({
+      check: "mise setup",
+      status: health.complaints.length ? "warn" : "ok",
+      detail: health.complaints.length
+        ? `${health.complaints.join("; ")}. Details: mise doctor`
+        : `healthy${health.note ? `; ${health.note}` : ""}`,
+    });
 
   // Fish-style extras in zsh: say so when a plugin isn't installed.
   if (basename(ctx.env["SHELL"] ?? "") === "zsh")
