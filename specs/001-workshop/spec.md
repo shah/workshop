@@ -519,6 +519,11 @@ run changes nothing.
   the registry does not know, ask about each one at a time, and register the ones
   the owner accepts (by origin, with a path only when it is not the default
   location). Without a terminal it MUST refuse unless `--yes` is given.
+- **FR-100**: `workshop git browse` MUST list the repositories reachable through `gh`
+  and `glab` (never handling their tokens), hide archived, forked, registered and
+  already-present ones unless asked, let the owner pick with a type-to-filter list,
+  and register the picks without cloning until the owner agrees. `--yes` MUST need
+  `--owner`, and `--json` MUST register nothing.
 - **FR-029**: `workshop doctor` MUST report whether GitHub is signed in and, if
   not, give the exact next step (`gh auth login --web --git-protocol https`
   then `gh auth setup-git`); interactive shells MUST remind at most once a
@@ -648,6 +653,7 @@ run changes nothing.
 | FR-073 to FR-075       | Shahid N. Shah, direct statements, 2026-11-27 (`workshop profile catalog`; a `profile.d/*.ts.md` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")                                     |
 | FR-076, FR-077         | Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")                                                                                                               |
 | FR-094                 | Shahid N. Shah, direct statement, 2026-11-28 ("finish whatever is unfinished"; ssh extraction from the approved plan)                                                                                                                                                                                                             |
+| FR-100                 | Shahid N. Shah, direct statement, 2026-11-29 ("a good way to list GitHub repos I have access to ... use workshop git add on those"; "go")                                                                                                                                                                                         |
 | FR-099                 | Shahid N. Shah, direct statement, 2026-11-29 ("add a new workshop git adopt ... asks one at a time")                                                                                                                                                                                                                              |
 | FR-098                 | Shahid N. Shah, direct statement, 2026-11-29 ("whenever workshop update is used, refresh all caches just in case")                                                                                                                                                                                                                |
 | FR-097                 | Shahid N. Shah, direct statement, 2026-11-28 ("aggressive adversarial review ... be creative about how mise can and should be utilized"; "proceed with all")                                                                                                                                                                      |

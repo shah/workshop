@@ -34,6 +34,7 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   "git root": null,
   "git add": null,
   "git adopt": null,
+  "git browse": null,
   "git list": null,
   "git path": null,
   "git clone": null,

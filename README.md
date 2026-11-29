@@ -491,6 +491,7 @@ workshop git add shah/shah                       # GitHub owner/repo
 workshop git add git@gitlab.com:team/app.git     # any Git URL
 workshop git add ./existing-checkout --in-place  # register where it is
 workshop git adopt                              # find unregistered checkouts under the root, ask about each
+workshop git browse                             # pick from what gh/glab say you can reach
 workshop git list
 workshop git clone --all                         # restore missing checkouts on a new machine
 workshop git update --all                        # fast-forward clean checkouts

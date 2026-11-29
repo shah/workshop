@@ -79,6 +79,13 @@ import {
   type SshSession,
   type SshTarget,
 } from "./lib/ssh.ts";
+import {
+  fromGitHub,
+  fromGitLab,
+  offerable,
+  parseJsonStream,
+  type RemoteRepo,
+} from "./lib/browse.ts";
 import { findCheckouts, nameCandidates, underRoot } from "./lib/adopt.ts";
 import { check as checkPins, type Pin, type PinStatus } from "./lib/pins.ts";
 import {
@@ -260,7 +267,7 @@ export const defaultTools = {
 export const dependencies = {
   commander: "12.1.0",
   chalk: "5.6.2",
-  "@clack/prompts": "0.11.0",
+  "@clack/prompts": "1.9.0",
 } as const;
 export const shells = [
   "bash",
@@ -331,6 +338,7 @@ export const commandNames = [
   "git root",
   "git add",
   "git adopt",
+  "git browse",
   "git list",
   "git path",
   "git clone",
@@ -482,6 +490,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   "git root": "query",
   "git add": "change",
   "git adopt": "change",
+  "git browse": "change",
   "git list": "query",
   "git path": "query",
   "git clone": "change",
@@ -3809,6 +3818,183 @@ async function gitAdd(
     say(`Registered ${name}.`, "success");
   }
   if (options.clone && !options.inPlace) await gitClone(ctx, name);
+}
+
+const gitHostTools = [
+  {
+    host: "github",
+    binary: "gh",
+    signIn: "gh auth login --web --git-protocol https",
+  },
+  { host: "gitlab", binary: "glab", signIn: "glab auth login" },
+] as const;
+
+/** Ask gh and glab what you can reach. Their sign-in is theirs; workshop never sees a token. */
+function listRemote(
+  ctx: Context,
+  tool: (typeof gitHostTools)[number],
+  owner: string | undefined,
+): RemoteRepo[] {
+  const binary = Bun.which(tool.binary, { PATH: ctx.env["PATH"] ?? "" });
+  if (!binary)
+    throw new UsageError(
+      `${tool.binary} is not installed. Run workshop apply (it installs it), then: ${tool.signIn}`,
+    );
+  const extra = "per_page=100";
+  const attempts =
+    tool.host === "github"
+      ? owner
+        ? [
+            `orgs/${encodeURIComponent(owner)}/repos?${extra}`,
+            `users/${encodeURIComponent(owner)}/repos?${extra}`,
+          ]
+        : [
+            `user/repos?${extra}&affiliation=owner,collaborator,organization_member`,
+          ]
+      : owner
+        ? [
+            `groups/${encodeURIComponent(owner)}/projects?include_subgroups=true&${extra}`,
+            `users/${encodeURIComponent(owner)}/projects?${extra}`,
+          ]
+        : [`projects?membership=true&${extra}`];
+  for (const endpoint of attempts) {
+    const text = capture([binary, "api", "--paginate", endpoint], {
+      env: ctx.env,
+    });
+    if (text === undefined || text === "") continue;
+    const items = parseJsonStream(text);
+    return tool.host === "github" ? fromGitHub(items) : fromGitLab(items);
+  }
+  throw new UsageError(
+    `${tool.binary} could not list repositories${owner ? ` for ${owner}` : ""}. Are you signed in? ${tool.signIn}`,
+  );
+}
+
+/** List what you can reach on GitHub and GitLab and register the ones you pick. */
+async function gitBrowse(
+  ctx: Context,
+  options: {
+    host?: string;
+    owner?: string;
+    archived?: boolean;
+    forks?: boolean;
+    json?: boolean;
+    yes?: boolean;
+    clone?: boolean;
+  },
+): Promise<void> {
+  const { config: merged } = await loadEffective(ctx);
+  const root = workspacesRoot(ctx, merged);
+  const tools = gitHostTools.filter((t) =>
+    options.host
+      ? t.host === options.host
+      : !!Bun.which(t.binary, { PATH: ctx.env["PATH"] ?? "" }),
+  );
+  if (options.host && !tools.length)
+    throw new UsageError("--host must be github or gitlab.");
+  if (!tools.length)
+    throw new UsageError(
+      "Neither gh nor glab is installed. Run workshop apply, then sign in: gh auth login --web --git-protocol https",
+    );
+  if (options.yes && !options.owner)
+    throw new UsageError(
+      "--yes needs --owner, so it cannot register everything you can reach by accident.",
+    );
+  const known = new Set<string>();
+  for (const r of merged.repositories ?? []) {
+    try {
+      const parsed = parseGitSource(r.source);
+      if (parsed.kind === "remote")
+        known.add(`${parsed.host}/${parsed.segments.join("/")}`.toLowerCase());
+    } catch {
+      // A source that does not parse cannot match a remote.
+    }
+  }
+  const all = tools.flatMap((tool) => listRemote(ctx, tool, options.owner));
+  const offered = offerable(
+    all.filter((r) => {
+      const parsed = parseGitSource(r.url);
+      return !(
+        parsed.kind === "remote" && existsSync(defaultCheckout(root, parsed))
+      );
+    }),
+    { archived: !!options.archived, forks: !!options.forks, known },
+  );
+  if (options.json) {
+    console.log(JSON.stringify(offered, null, 2));
+    return;
+  }
+  if (!offered.length) {
+    say(
+      "Nothing new to add: everything you can reach is registered or already on disk.",
+      "success",
+    );
+    return;
+  }
+  let chosen: RemoteRepo[];
+  if (options.yes) chosen = offered;
+  else {
+    if (!process.stdin.isTTY)
+      throw new UsageError(
+        "workshop git browse shows a pick-list. Re-run in a terminal, or use --json, or --yes --owner NAME.",
+      );
+    const clack = await prompts();
+    const picked = await clack.autocompleteMultiselect<string>({
+      message: `${offered.length} repositories you can reach (type to filter, space to select, enter to add)`,
+      options: offered.map((r) => ({
+        value: `${r.host}/${r.path}`,
+        label: `${r.host}/${r.path}`,
+        ...(r.archived || r.fork
+          ? {
+              hint: [r.archived ? "archived" : "", r.fork ? "fork" : ""]
+                .filter(Boolean)
+                .join(", "),
+            }
+          : {}),
+      })),
+      placeholder: "owner/repo",
+      maxItems: 12,
+    });
+    if (!Array.isArray(picked)) throw new UsageError("Cancelled.");
+    const wanted = new Set(picked);
+    chosen = offered.filter((r) => wanted.has(`${r.host}/${r.path}`));
+  }
+  if (!chosen.length) {
+    say("Nothing selected.", "pending");
+    return;
+  }
+  const taken = new Set((merged.repositories ?? []).map((r) => r.name));
+  const names: string[] = [];
+  for (const r of chosen) {
+    const name = nameCandidates(r.path.split("/")).find(
+      (n) => repoName.test(n) && !taken.has(n),
+    );
+    if (!name) {
+      say(
+        `${r.path}: every name for it is taken; skipped. Use workshop git add --name.`,
+        "error",
+      );
+      continue;
+    }
+    await gitAdd(ctx, r.url, { name, clone: false });
+    taken.add(name);
+    names.push(name);
+  }
+  if (!names.length) return;
+  let clone = !!options.clone;
+  if (!clone && !options.yes) {
+    const clack = await prompts();
+    const answer = await clack.confirm({
+      message: `Clone ${names.length} now into ${tilde(ctx, root)}?`,
+    });
+    clone = !clack.isCancel(answer) && answer === true;
+  }
+  if (clone) for (const name of names) await gitClone(ctx, name);
+  else
+    say(
+      `Registered ${names.length}. Clone later with workshop git clone <name> or --all.`,
+      "success",
+    );
 }
 
 /** Offer each checkout under the workspaces root that the registry does not know yet, one question at a time. */
@@ -7503,6 +7689,12 @@ async function loadChalk(): Promise<void> {
 type Clack = {
   confirm(o: { message: string }): Promise<unknown>;
   password(o: { message: string }): Promise<unknown>;
+  autocompleteMultiselect<V>(o: {
+    message: string;
+    options: { value: V; label: string; hint?: string }[];
+    placeholder?: string;
+    maxItems?: number;
+  }): Promise<V[] | symbol>;
   isCancel(v: unknown): boolean;
 };
 async function prompts(): Promise<Clack> {
@@ -7963,6 +8155,29 @@ export async function buildCli(
     .option("--yes", "adopt every one without asking")
     .option("--json", "print JSON")
     .action(async (o: { yes?: boolean; json?: boolean }) => gitAdopt(ctx, o));
+  git
+    .command("browse")
+    .description(
+      "List the repositories you can reach on GitHub (gh) and GitLab (glab), pick some, and register them",
+    )
+    .option("--host <host>", "github or gitlab (default: every one installed)")
+    .option("--owner <name>", "only this user, organization or group")
+    .option("--archived", "include archived repositories")
+    .option("--forks", "include forks")
+    .option("--clone", "clone what you register without asking")
+    .option("--yes", "register everything for --owner without asking")
+    .option("--json", "print the list and register nothing")
+    .action(
+      async (o: {
+        host?: string;
+        owner?: string;
+        archived?: boolean;
+        forks?: boolean;
+        clone?: boolean;
+        yes?: boolean;
+        json?: boolean;
+      }) => gitBrowse(ctx, o),
+    );
   git
     .command("list")
     .description("List registered checkouts and their state")

@@ -3163,6 +3163,50 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       adoptAgain.code === 0 && adoptAgain.out.includes("Nothing to adopt"),
       adoptAgain.out + adoptAgain.err,
     );
+    if (process.platform !== "win32") {
+      // git browse: a stand-in gh (the host CLI, not mise) answers the listing calls.
+      const fakeBin = join(root, "fake-gh");
+      await mkdir(fakeBin, { recursive: true });
+      await writeFile(
+        join(fakeBin, "gh"),
+        `#!/bin/sh
+case "$*" in
+  *orgs/acme/repos*) printf '[{"full_name":"acme/new","clone_url":"https://github.com/acme/new.git","archived":false,"fork":false},{"full_name":"acme/old","clone_url":"https://github.com/acme/old.git","archived":true,"fork":false}]\\n';;
+  *) exit 1;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const withGh = { ...env, PATH: `${fakeBin}:${env["PATH"] ?? ""}` };
+      const browseJson = json<Array<{ path: string }>>(
+        cli(
+          ["git", "browse", "--host", "github", "--owner", "acme", "--json"],
+          undefined,
+          withGh,
+        ),
+      );
+      check(
+        "git browse lists what gh reports, without archived repositories",
+        browseJson?.map((r) => r.path).join() === "acme/new",
+      );
+      const browseYes = cli(
+        ["git", "browse", "--host", "github", "--owner", "acme", "--yes"],
+        undefined,
+        withGh,
+      );
+      check(
+        "git browse --yes --owner registers without cloning",
+        browseYes.code === 0 &&
+          cli(["git", "path", "new"]).out.trim() ===
+            join(home, "workspaces", "github.com", "acme", "new"),
+        browseYes.out + browseYes.err,
+      );
+      check(
+        "git browse --yes without --owner refuses",
+        cli(["git", "browse", "--host", "github", "--yes"], undefined, withGh)
+          .code !== 0,
+      );
+    }
     const withRoot = cli(["git", "path", "tools"], undefined, {
       ...env,
       WORKSPACES_HOME: join(root, "elsewhere"),

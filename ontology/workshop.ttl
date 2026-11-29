@@ -173,6 +173,7 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-git-root ;
     ws:hasCommand ws:cmd-git-add ;
     ws:hasCommand ws:cmd-git-adopt ;
+    ws:hasCommand ws:cmd-git-browse ;
     ws:hasCommand ws:cmd-git-list ;
     ws:hasCommand ws:cmd-git-path ;
     ws:hasCommand ws:cmd-git-clone ;
@@ -273,6 +274,9 @@ ws:cmd-git-add a ws:Command ;
     ws:effect "change" .
 ws:cmd-git-adopt a ws:Command ;
     ws:name "git adopt" ;
+    ws:effect "change" .
+ws:cmd-git-browse a ws:Command ;
+    ws:name "git browse" ;
     ws:effect "change" .
 ws:cmd-git-list a ws:Command ;
     ws:name "git list" ;
@@ -582,7 +586,7 @@ ws:dep-chalk a ws:Dependency ;
     ws:pinnedVersion "5.6.2" .
 ws:dep-prompts a ws:Dependency ;
     ws:name "@clack/prompts" ;
-    ws:pinnedVersion "0.11.0" .
+    ws:pinnedVersion "1.9.0" .
 
 ws:path-config a ws:XdgPath ;
     ws:name "config" ;
