@@ -3127,6 +3127,42 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
           join(home, "workspaces", "github.com", "acme", "tools"),
       gh.out + gh.err,
     );
+    // git adopt: unregistered checkouts under the root are found and registered.
+    const found = join(home, "workspaces", "github.com", "acme", "found");
+    await mkdir(found, { recursive: true });
+    sh(["git", "init", "--quiet", found], root);
+    sh(
+      [
+        "git",
+        "-C",
+        found,
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/acme/found.git",
+      ],
+      root,
+    );
+    const noAsk = cli(["git", "adopt"]);
+    check(
+      "git adopt without a terminal or --yes refuses instead of guessing",
+      noAsk.code !== 0 && (noAsk.out + noAsk.err).includes("--yes"),
+      noAsk.out + noAsk.err,
+    );
+    const adopt = cli(["git", "adopt", "--yes"]);
+    check(
+      "git adopt --yes registers an unregistered checkout at its default path",
+      adopt.code === 0 &&
+        cli(["git", "path", "found"]).out.trim() === found &&
+        adopt.out.includes("Adopted"),
+      adopt.out + adopt.err,
+    );
+    const adoptAgain = cli(["git", "adopt"]);
+    check(
+      "git adopt again finds nothing to do",
+      adoptAgain.code === 0 && adoptAgain.out.includes("Nothing to adopt"),
+      adoptAgain.out + adoptAgain.err,
+    );
     const withRoot = cli(["git", "path", "tools"], undefined, {
       ...env,
       WORKSPACES_HOME: join(root, "elsewhere"),

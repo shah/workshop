@@ -172,6 +172,7 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-config-set-secret ;
     ws:hasCommand ws:cmd-git-root ;
     ws:hasCommand ws:cmd-git-add ;
+    ws:hasCommand ws:cmd-git-adopt ;
     ws:hasCommand ws:cmd-git-list ;
     ws:hasCommand ws:cmd-git-path ;
     ws:hasCommand ws:cmd-git-clone ;
@@ -269,6 +270,9 @@ ws:cmd-git-root a ws:Command ;
     ws:effect "query" .
 ws:cmd-git-add a ws:Command ;
     ws:name "git add" ;
+    ws:effect "change" .
+ws:cmd-git-adopt a ws:Command ;
+    ws:name "git adopt" ;
     ws:effect "change" .
 ws:cmd-git-list a ws:Command ;
     ws:name "git list" ;

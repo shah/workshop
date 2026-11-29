@@ -79,6 +79,7 @@ import {
   type SshSession,
   type SshTarget,
 } from "./lib/ssh.ts";
+import { findCheckouts, nameCandidates, underRoot } from "./lib/adopt.ts";
 import { check as checkPins, type Pin, type PinStatus } from "./lib/pins.ts";
 import {
   ensureWorktree as ensureWorktreeIn,
@@ -329,6 +330,7 @@ export const commandNames = [
   "config set-secret",
   "git root",
   "git add",
+  "git adopt",
   "git list",
   "git path",
   "git clone",
@@ -479,6 +481,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   "config set-secret": "change",
   "git root": "query",
   "git add": "change",
+  "git adopt": "change",
   "git list": "query",
   "git path": "query",
   "git clone": "change",
@@ -3806,6 +3809,100 @@ async function gitAdd(
     say(`Registered ${name}.`, "success");
   }
   if (options.clone && !options.inPlace) await gitClone(ctx, name);
+}
+
+/** Offer each checkout under the workspaces root that the registry does not know yet, one question at a time. */
+async function gitAdopt(
+  ctx: Context,
+  options: { yes?: boolean; json?: boolean },
+): Promise<void> {
+  const { privateConfig, config: merged } = await loadEffective(ctx);
+  const root = workspacesRoot(ctx, merged);
+  const known = (merged.repositories ?? []).map((r) =>
+    repoPath(ctx, merged, r),
+  );
+  const candidates = findCheckouts(root).filter(
+    (path) => !known.some((k) => samePath(k, path)),
+  );
+  if (!candidates.length) {
+    if (options.json) console.log("[]");
+    else
+      say(
+        `Nothing to adopt: every checkout under ${tilde(ctx, root)} is already registered.`,
+        "success",
+      );
+    return;
+  }
+  if (!options.yes && !process.stdin.isTTY)
+    throw new UsageError(
+      "workshop git adopt asks about each checkout. Re-run in a terminal, or with --yes to adopt them all.",
+    );
+  const clack = options.yes ? undefined : await prompts();
+  const repos = [...(privateConfig.repositories ?? [])];
+  const taken = new Set((merged.repositories ?? []).map((r) => r.name));
+  const adopted: string[] = [];
+  const skippedPaths: string[] = [];
+  for (const path of candidates) {
+    const shown = underRoot(root, path);
+    const origin = capture(["git", "-C", path, "remote", "get-url", "origin"]);
+    // A checkout is registered by its origin; one with no origin by its path.
+    let source = origin ?? path;
+    let parsed: GitSource;
+    try {
+      parsed = parseGitSource(source);
+    } catch {
+      source = path;
+      parsed = parseGitSource(path);
+    }
+    const segments =
+      parsed.kind === "remote" ? parsed.segments : shown.split("/").slice(1);
+    const name = nameCandidates(segments).find(
+      (n) => repoName.test(n) && !taken.has(n),
+    );
+    if (!name) {
+      say(
+        `${shown}: every name for it is taken; skipped. Use workshop git add --in-place --name.`,
+        "error",
+      );
+      skippedPaths.push(path);
+      continue;
+    }
+    if (clack) {
+      const answer = await clack.confirm({
+        message: `Adopt ${shown} as "${name}"${origin ? "" : " (no origin remote; registered by path)"}?`,
+      });
+      if (clack.isCancel(answer)) throw new UsageError("Cancelled.");
+      if (!answer) {
+        skippedPaths.push(path);
+        continue;
+      }
+    }
+    const atDefault =
+      parsed.kind === "remote" && samePath(defaultCheckout(root, parsed), path);
+    repos.push({
+      name,
+      source,
+      ...(atDefault ? {} : { path: tilde(ctx, path) }),
+    });
+    taken.add(name);
+    adopted.push(name);
+    // Saved after each answer, so stopping half way keeps what was said yes to.
+    await saveConfigBlock(ctx, reposBegin, reposEnd, reposBlock(repos));
+    say(`Adopted ${shown} as ${name}.`, "success");
+  }
+  if (options.json)
+    console.log(
+      JSON.stringify(
+        { adopted, skipped: skippedPaths.map((p) => tilde(ctx, p)) },
+        null,
+        2,
+      ),
+    );
+  else
+    say(
+      `Adopted ${adopted.length}, left ${skippedPaths.length} unregistered. See them with workshop git list.`,
+      adopted.length ? "success" : "pending",
+    );
 }
 
 async function gitClone(
@@ -7858,6 +7955,14 @@ export async function buildCli(
         o: { name?: string; path?: string; inPlace?: boolean; clone: boolean },
       ) => gitAdd(ctx, source, o),
     );
+  git
+    .command("adopt")
+    .description(
+      "Find checkouts under the workspaces root that are not registered and ask, one at a time, whether to register each",
+    )
+    .option("--yes", "adopt every one without asking")
+    .option("--json", "print JSON")
+    .action(async (o: { yes?: boolean; json?: boolean }) => gitAdopt(ctx, o));
   git
     .command("list")
     .description("List registered checkouts and their state")

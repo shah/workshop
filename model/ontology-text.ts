@@ -33,6 +33,7 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   "config set-secret": null,
   "git root": null,
   "git add": null,
+  "git adopt": null,
   "git list": null,
   "git path": null,
   "git clone": null,
