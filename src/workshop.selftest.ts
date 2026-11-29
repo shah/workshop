@@ -548,6 +548,16 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       !cli(["shell", "bash"]).out.includes("secret-value"),
     );
 
+    if (process.platform === "win32") {
+      // mise's decryption finds no home directory under a temporary USERPROFILE,
+      // so later applies would fail to read the file. mise-real.yml runs the
+      // whole round trip in a real profile; here the secrets file goes away.
+      await rm(join(home, ".config", "workshop", "secrets.env.json"), {
+        force: true,
+      });
+      cli(["apply", "--yes"]);
+    }
+
     // Shell emit.
     for (const shell of ["bash", "zsh", "fish", "pwsh"]) {
       const a = cli(["shell", shell]);
