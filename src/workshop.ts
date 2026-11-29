@@ -5508,6 +5508,32 @@ function remoteRevision(checkout: string, ref: string): string {
   return sha;
 }
 
+/** Where Oh My Posh keeps its cached init scripts and config. Only this folder is cleared, never mise's. */
+export function poshCacheDirs(ctx: Context): string[] {
+  const xdg = ctx.env["XDG_CACHE_HOME"];
+  const dirs = [join(xdg ? xdg : join(ctx.home, ".cache"), "oh-my-posh")];
+  if (process.platform === "darwin")
+    dirs.push(join(ctx.home, "Library", "Caches", "oh-my-posh"));
+  const local = ctx.env["LOCALAPPDATA"];
+  if (isWindows && local) dirs.push(join(local, "oh-my-posh"));
+  return dirs;
+}
+
+/** A cache can hold output made by the old version (for example a prompt script), so `update` always starts them fresh. */
+async function refreshCaches(ctx: Context): Promise<void> {
+  const cleared: string[] = [];
+  for (const dir of poshCacheDirs(ctx)) {
+    if (!(await exists(dir))) continue;
+    await rm(dir, { recursive: true, force: true });
+    cleared.push(tilde(ctx, dir));
+  }
+  if (cleared.length)
+    say(
+      `Cleared the Oh My Posh cache (${cleared.join(", ")}); it rebuilds on the next prompt.`,
+      "action",
+    );
+}
+
 async function update(
   ctx: Context,
   options: { yes: boolean; ref?: string | undefined },
@@ -5537,6 +5563,7 @@ async function update(
     "action",
   );
   if (receipt.revision === candidate && head === candidate) {
+    await refreshCaches(ctx);
     say("Already up to date. No changes needed.", "success");
     return 0;
   }
@@ -5623,6 +5650,7 @@ async function update(
   const code = run([bun, "--no-env-file", script, "apply", "--yes"], {
     env: ctx.env,
   });
+  if (code === 0) await refreshCaches(ctx);
   if (code !== 0)
     say(
       `The checkout is at ${candidate.slice(0, 12)} but apply failed. Fix the problem, then run: ${bun} --no-env-file ${tilde(ctx, script)} apply --yes`,

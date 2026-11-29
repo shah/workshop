@@ -530,7 +530,8 @@ new commit would make (from a temporary worktree), asks, fast-forwards the
 checkout, and applies from it. The new CLI replaces the old one only after
 the rest of the apply succeeds. It refuses and says why when the checkout
 has uncommitted changes, is detached, is on another branch, or has diverged
-from origin. `update --check` only asks origin. The installed CLI is a copy,
+from origin. Every `update` also clears Oh My Posh's cache so a new prompt theme
+shows at once (mise's caches stay). `update --check` only asks origin. The installed CLI is a copy,
 not a symlink, so a half-finished edit in the checkout never breaks your
 shell; it changes when you run `workshop apply` or `workshop update`.
 

@@ -2065,10 +2065,19 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       pipedBootstrap(ue);
       const checkout = checkoutOf(upHome);
       const launcher = join(upHome, ".local", "bin", "workshop");
+      const poshCache = join(upHome, ".cache", "oh-my-posh");
+      await mkdir(poshCache, { recursive: true });
+      await writeFile(join(poshCache, "init.old.sh"), "stale\n");
       const same = sh([launcher, "update", "--yes"], root, ue);
       check(
         "update with nothing new says so",
         same.code === 0 && same.out.includes("Already up to date"),
+        same.out + same.err,
+      );
+      check(
+        "update clears the Oh My Posh cache, not just when something changed",
+        !existsSync(poshCache) &&
+          same.out.includes("Cleared the Oh My Posh cache"),
         same.out + same.err,
       );
       // A new commit upstream: a new profile.d file.
