@@ -7,8 +7,6 @@ import { h, p, renderBlocks, type Doc } from "./doc.ts";
 
 export const shippedProfiles = [
   "10-omarchy",
-  "20-debian-bat",
-  "20-debian-fd",
   "20-fedora",
   "30-macos",
   "30-windows",

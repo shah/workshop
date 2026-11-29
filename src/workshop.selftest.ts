@@ -1543,21 +1543,20 @@ echo "__fzf_select__() { :; }; fzf-file-widget() { :; }; echo fzf-init-ran $1"
           text.slice(0, 300),
         );
       }
-      // fzf's source is a real program: Debian's fdfind counts, an alias would not.
-      await writeFile(join(bin, "fdfind"), "#!/bin/sh\nexit 0\n", {
+      // fzf's source is a real program, and `fd` is mise's, so no other name is looked for.
+      await writeFile(join(bin, "fd"), "#!/bin/sh\nexit 0\n", {
         mode: 0o755,
       });
       {
         const file = join(ah, "init.bash");
-        // No mise tools here, so the real fd is not on PATH and fdfind is the only fd.
         const out = sh(
           ["bash", "-c", `. "${file}"; printf %s "$FZF_DEFAULT_COMMAND"`],
           ah,
-          { ...ae, MISE_DATA_DIR: join(root, "mise-empty") },
+          ae,
         ).out;
         check(
-          "fzf uses fdfind when only Debian's name exists, and keeps what you set",
-          out.trim().split("\n").pop()!.startsWith("fdfind --type f"),
+          "fzf uses fd as its file source",
+          out.trim().split("\n").pop()!.startsWith("fd --type f"),
           out,
         );
         const mine = sh(
@@ -2376,29 +2375,6 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
         "apply with a tools change is idempotent",
         cli(["apply", "--yes"]).out.includes("No changes needed."),
       );
-      await writeFile(
-        tweak,
-        'export const selector = { kind: "always" };\nexport const config = { toolManager: { kind: "none" } };\n',
-      );
-      const off = cli(["plan", "--json"]);
-      const offSteps = json<Array<{ kind: string; label: string }>>(off) ?? [];
-      check(
-        'toolManager "none" plans removing workshop\'s tool list only',
-        offSteps.some(
-          (x) => x.kind === "remove" && x.label.includes("mise tool list"),
-        ) && !offSteps.some((x) => x.kind === "tools"),
-        off.out,
-      );
-      const offOut = cli(["shell", "bash"]).out;
-      check(
-        'toolManager "none" stops emitting mise activation',
-        !offOut.includes("activate bash"),
-      );
-      cli(["apply", "--yes"]);
-      check(
-        'toolManager "none" removed the tool list and left your own mise config alone',
-        !existsSync(miseFile),
-      );
       await rm(tweak);
       cli(["apply", "--yes"]);
       check(
@@ -3181,33 +3157,6 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
         expect: ["20-fedora"],
         shell: "bash",
         has: ["dnfu"],
-      },
-      debian: {
-        facts: {
-          platform: "linux",
-          distro: ["debian"],
-          omarchy: false,
-          hostname: "d",
-          machine: "0000000000000002",
-          commands: ["batcat", "fdfind"],
-        },
-        expect: ["20-debian-bat", "20-debian-fd"],
-        shell: "bash",
-        has: ["alias bat='batcat'", "alias fd='fdfind'"],
-      },
-      "debian-with-bat": {
-        facts: {
-          platform: "linux",
-          distro: ["ubuntu", "debian"],
-          omarchy: false,
-          hostname: "u",
-          machine: "0000000000000003",
-          commands: ["batcat", "bat"],
-        },
-        expect: [],
-        shell: "bash",
-        has: [],
-        lacks: ["alias bat="],
       },
       omarchy: {
         facts: {

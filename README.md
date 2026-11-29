@@ -100,7 +100,6 @@ older. Change the list in your private config:
 ```ts
 export default {
   tools: { bat: false, node: "lts" }, // drop one, add one
-  // toolManager: { kind: "none" },     // turn mise and the tool list off
 };
 ```
 

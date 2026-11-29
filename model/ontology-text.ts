@@ -166,7 +166,7 @@ export const privateOnlySelectors: readonly SelectorKindName[] = [
 ];
 
 export const binaryText: Readonly<Record<string, string | null>> = {
-  mise: "Developer tool manager, on by default (toolManager: none turns it off). Installed under $XDG_DATA_HOME/workshop/bin only when no mise is on PATH.",
+  mise: "Developer tool manager, always on. Installed under $XDG_DATA_HOME/workshop/bin only when no mise is on PATH.",
 };
 
 export const pathText: Readonly<Record<string, string | null>> = {

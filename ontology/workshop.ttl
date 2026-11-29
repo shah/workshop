@@ -116,8 +116,6 @@ ws:workshop a ws:Toolkit ;
     ws:hooksWith ws:hook-block ;
     ws:hooksWith ws:hook-command ;
     ws:hasProfile ws:profile-10-omarchy ;
-    ws:hasProfile ws:profile-20-debian-bat ;
-    ws:hasProfile ws:profile-20-debian-fd ;
     ws:hasProfile ws:profile-20-fedora ;
     ws:hasProfile ws:profile-30-macos ;
     ws:hasProfile ws:profile-30-windows ;
@@ -519,18 +517,6 @@ ws:profile-10-omarchy a ws:Profile ;
     ws:docPath "docs/profiles/10-omarchy.md" ;
     ws:selectorKind ws:selector-omarchy ;
     rdfs:comment "On Omarchy, your checkouts live under ~/Work instead of ~/workspaces." .
-ws:profile-20-debian-bat a ws:Profile ;
-    ws:name "20-debian-bat" ;
-    ws:path "src/profile.d/20-debian-bat.ts" ;
-    ws:docPath "docs/profiles/20-debian-bat.md" ;
-    ws:selectorKind ws:selector-all ;
-    rdfs:comment "Debian and Ubuntu install bat as `batcat`; this adds a `bat` alias so the upstream name works." .
-ws:profile-20-debian-fd a ws:Profile ;
-    ws:name "20-debian-fd" ;
-    ws:path "src/profile.d/20-debian-fd.ts" ;
-    ws:docPath "docs/profiles/20-debian-fd.md" ;
-    ws:selectorKind ws:selector-all ;
-    rdfs:comment "Debian and Ubuntu install fd as `fdfind`; this makes `fd` work, which fzf's file pickers expect." .
 ws:profile-20-fedora a ws:Profile ;
     ws:name "20-fedora" ;
     ws:path "src/profile.d/20-fedora.ts" ;
@@ -565,7 +551,7 @@ ws:profile-omarchy-workstation a ws:Profile ;
 ws:bin-mise a ws:PinnedBinary ;
     ws:name "mise" ;
     ws:pinnedVersion "2026.11.14" ;
-    rdfs:comment "Developer tool manager, on by default (toolManager: none turns it off). Installed under $XDG_DATA_HOME/workshop/bin only when no mise is on PATH." .
+    rdfs:comment "Developer tool manager, always on. Installed under $XDG_DATA_HOME/workshop/bin only when no mise is on PATH." .
 
 ws:pm-apt a ws:PackageManager ;
     ws:name "apt" .

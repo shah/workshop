@@ -76,8 +76,8 @@ This is not an implementation plan.
 
 ### Session 2026-11-27 (developer tools and SSH)
 
-- Q: Which tool manager? → A: mise, on by default, configurable, with the
-  README explaining it and how to turn it off (`toolManager: { kind: "none" }`).
+- Q: Which tool manager? → A: mise, always on (it is the core; the tool
+  list is configurable, there is no switch to turn mise off).
 - Q: Install the tools? → A: Yes: gh, ripgrep, fd, bat, fzf, eza, zoxide and
   atuin (jq, yq, delta and direnv were dropped 2026-11-28; mise covers them per project). `bwrap` and `socat` stay distribution-package advice.
 - Q: GitHub? → A: Suggest `gh`, and after first login explain how to sign in
@@ -341,9 +341,8 @@ run changes nothing.
   revision. `--docs` MUST print the guide from this machine, `--active`
   filters, `--json` is complete. An unknown name MUST exit 1.
 - **FR-075**: fzf's `FZF_DEFAULT_COMMAND`, `FZF_CTRL_T_COMMAND` and
-  `FZF_ALT_C_COMMAND` MUST use `fd`, or `fdfind` where only Debian's name
-  exists, and the previews `bat` or `batcat`, only when the name resolves to a
-  real program (fzf runs them without shell aliases).
+  `FZF_ALT_C_COMMAND` MUST use `fd`, and the previews `bat`, only when the name resolves to a
+  real program (mise installs both) (fzf runs them without shell aliases).
 - **FR-086**: File convergence MUST live in `src/lib/steps.ts`: one file with
   no dependency on workshop, holding the closed union of file steps
   (`directory`, `file`, `seed`, `block`, `json-fill`, `toml-fill`, `remove`), planners that return only the steps that differ from disk, atomic
@@ -500,8 +499,7 @@ run changes nothing.
 
 ### Developer tools, GitHub and SSH
 
-- **FR-027**: Unless the config sets `toolManager: { kind: "none" }`,
-  The bootstraps MUST make mise available (the pinned, SHA-256 checked release in
+- **FR-027**: The bootstraps MUST make mise available (the pinned, SHA-256 checked release in
   `$XDG_DATA_HOME/workshop/bin/` when none is on PATH, no `sudo`), and `apply` MUST write the
   tool list to `$XDG_CONFIG_HOME/mise/conf.d/workshop.toml`, run `mise install`
   last, and fail if a listed tool is still missing. A user's own mise

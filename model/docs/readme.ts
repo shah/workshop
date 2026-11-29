@@ -82,7 +82,6 @@ long as it is 2026.11.14 or newer; \`apply\` stops with a clear message if it is
 older. Change the list in your private config:`),
   code("ts", `export default {
   tools: { bat: false, node: "lts" }, // drop one, add one
-  // toolManager: { kind: "none" },     // turn mise and the tool list off
 };`),
   p(`\`bwrap\` and \`socat\` (needed by Claude Code's sandbox) are system packages, so
 \`workshop doctor\` advises them for your distribution instead. mise is
