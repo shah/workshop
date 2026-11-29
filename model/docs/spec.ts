@@ -403,7 +403,8 @@ checksums published with their release.`),
 \`uninstall\` MUST remove both. Documentation MUST name the command
 \`workshop\`; \`shop\` is mentioned only as the short alias.`),
   fr("FR-079", `Every Markdown document (README.md, AGENTS.md, this
-specification, the profile guides) and \`ontology/workshop.ttl\` MUST be
+specification, the profile guides), the documentation site (built from the
+same typed model by \`tools/site\`) and \`ontology/workshop.ttl\` MUST be
 generated from the typed model by \`bun run gen\`, each starting with a
 statement that it is generated. \`bun run check\` MUST fail when a generated
 file is out of date or no longer produced, and a local git hook MUST
@@ -488,7 +489,7 @@ and atuin; \`workshop shell\` MUST activate mise for each supported shell.`),
 row (a warning when mise reports a problem or is not activated, never a failure),
 show each tool once, and end with a short tour of mise commands in text mode only.`),
   fr("FR-097", `The repository MUST have a \`mise.toml\` that installs Bun and defines
-the tasks \`gen\`, \`check\`, \`unit\`, \`test\`, \`fmt\` and \`all\`, and the README MUST say
+the tasks \`gen\`, \`check\`, \`unit\`, \`test\`, \`fmt\` and \`all\`, and the manual MUST say
 which mise features workshop uses and which it does not, with the reason
 (section "Where mise stops and workshop starts").`),
   fr("FR-098", `\`workshop update\` MUST clear Oh My Posh's cache every time it runs,
@@ -502,6 +503,11 @@ and \`glab\` (never handling their tokens), hide archived, forked, registered an
 already-present ones unless asked, let the owner pick with a type-to-filter list,
 and register the picks without cloning until the owner agrees. \`--yes\` MUST need
 \`--owner\`, and \`--json\` MUST register nothing.`),
+  fr("FR-101", `The README MUST stay short (what it is, install, links) and point to a
+documentation site published on GitHub Pages. The site MUST be built by
+\`tools/site\` from the typed model (no hand-written pages), highlight code at
+build time, draw diagrams from text, work in light and dark, and \`bun run
+check\` MUST fail when an internal link or section anchor does not resolve.`),
   fr("FR-029", `\`workshop doctor\` MUST report whether GitHub is signed in and, if
 not, give the exact next step (\`gh auth login --web --git-protocol https\`
 then \`gh auth setup-git\`); interactive shells MUST remind at most once a
@@ -622,6 +628,7 @@ in their own private repositories.`,
       ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],
       ["FR-076, FR-077", `Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")`],
       ["FR-094", `Shahid N. Shah, direct statement, 2026-11-28 ("finish whatever is unfinished"; ssh extraction from the approved plan)`],
+      ["FR-101", `Shahid N. Shah, direct statement, 2026-11-29 ("cut [the README] to something short and sweet ... for the full documentation we need a GitHub Pages site")`],
       ["FR-100", `Shahid N. Shah, direct statement, 2026-11-29 ("a good way to list GitHub repos I have access to ... use workshop git add on those"; "go")`],
       ["FR-099", `Shahid N. Shah, direct statement, 2026-11-29 ("add a new workshop git adopt ... asks one at a time")`],
       ["FR-098", `Shahid N. Shah, direct statement, 2026-11-29 ("whenever workshop update is used, refresh all caches just in case")`],

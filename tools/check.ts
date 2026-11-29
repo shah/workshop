@@ -48,6 +48,14 @@ if (!existsSync(join(typecheck, "node_modules", "typescript")))
     ["bun", "install", "--frozen-lockfile"],
     typecheck,
   );
+// The documentation site has its own pinned packages (Shiki, marked, Mermaid).
+const siteDir = join(root, "tools", "site");
+if (!existsSync(join(siteDir, "node_modules", "shiki")))
+  run(
+    "install the site packages",
+    ["bun", "install", "--frozen-lockfile"],
+    siteDir,
+  );
 run("strict type check", [
   join(typecheck, "node_modules", ".bin", "tsc"),
   "-p",
@@ -66,6 +74,14 @@ run("generated files are current", [
   process.execPath,
   "--no-env-file",
   join(root, "tools", "gen.ts"),
+  "--check",
+]);
+
+// The documentation site builds and every internal link resolves.
+run("documentation site builds, links resolve", [
+  process.execPath,
+  "--no-env-file",
+  join(siteDir, "build.ts"),
   "--check",
 ]);
 

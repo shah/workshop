@@ -1,0 +1,9 @@
+{
+  "name": "workshop-site",
+  "private": true,
+  "dependencies": {
+    "marked": "18.3.0",
+    "mermaid": "12.4.0",
+    "shiki": "4.6.0"
+  }
+}
