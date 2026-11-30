@@ -2065,7 +2065,10 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       pipedBootstrap(ue);
       const checkout = checkoutOf(upHome);
       const launcher = join(upHome, ".local", "bin", "workshop");
-      const poshCache = join(upHome, ".cache", "oh-my-posh");
+      const poshCache = join(
+        ue["XDG_CACHE_HOME"] ?? join(upHome, ".cache"),
+        "oh-my-posh",
+      );
       await mkdir(poshCache, { recursive: true });
       await writeFile(join(poshCache, "init.old.sh"), "stale\n");
       const same = sh([launcher, "update", "--yes"], root, ue);
@@ -3163,6 +3166,8 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       adoptAgain.code === 0 && adoptAgain.out.includes("Nothing to adopt"),
       adoptAgain.out + adoptAgain.err,
     );
+    // Leave the registry as it was: a registered checkout makes the next apply teach zoxide about it.
+    cli(["git", "remove", "found"]);
     if (process.platform !== "win32") {
       // git browse: a stand-in gh (the host CLI, not mise) answers the listing calls.
       const fakeBin = join(root, "fake-gh");
@@ -3206,6 +3211,7 @@ esac
         cli(["git", "browse", "--host", "github", "--yes"], undefined, withGh)
           .code !== 0,
       );
+      cli(["git", "remove", "new"]);
     }
     const withRoot = cli(["git", "path", "tools"], undefined, {
       ...env,
