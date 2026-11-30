@@ -86,6 +86,7 @@ import {
   parseJsonStream,
   type RemoteRepo,
 } from "./lib/browse.ts";
+import { columnsQuery, parseTables, tableQuery } from "./lib/osquery.ts";
 import { findCheckouts, nameCandidates, underRoot } from "./lib/adopt.ts";
 import { check as checkPins, type Pin, type PinStatus } from "./lib/pins.ts";
 import {
@@ -263,6 +264,9 @@ export const defaultTools = {
   eza: "latest",
   zoxide: "latest",
   atuin: "latest",
+  // Not in mise's registry, so through its GitHub backend. osquery ships a .pkg on macOS and an .msi on
+  // Windows, which that backend cannot unpack; there `workshop doctor` advises the system installer.
+  "github:osquery/osquery": "latest",
 } as const satisfies Record<string, string>;
 export const dependencies = {
   commander: "12.1.0",
@@ -366,6 +370,7 @@ export const commandNames = [
   "ux fonts reset",
   "ux fonts install",
   "signin",
+  "osq",
   "pins",
   "mcp",
   "agent status",
@@ -482,6 +487,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   "config check": "query",
   "config edit": "change",
   signin: "query",
+  osq: "emit",
   pins: "query",
   mcp: "emit",
   "agent status": "query",
@@ -2013,6 +2019,9 @@ export function wantedTools(
       // Atuin publishes no build for Intel Macs, so mise cannot install it there.
       .filter(
         ([name]) => !(name === "atuin" && os === "darwin" && arch === "x64"),
+      )
+      .filter(
+        ([name]) => !(name === "github:osquery/osquery" && os !== "linux"),
       )
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   );
@@ -4510,6 +4519,17 @@ const tools: Tool[] = [
     },
   },
   {
+    name: "osqueryi",
+    mise: "github:osquery/osquery",
+    purpose: "ask SQL questions about this machine (workshop osq)",
+    required: false,
+    advice: {
+      winget: "osquery.osquery",
+      fallback:
+        "download it from https://osquery.io/downloads (on macOS: brew install --cask osquery)",
+    },
+  },
+  {
     name: "eza",
     mise: "eza",
     purpose: "ls and tree with colors and icons",
@@ -5319,6 +5339,98 @@ async function writeConfigWorkspace(ctx: Context): Promise<string> {
   const path = join(ctx.cacheDir, "config.code-workspace");
   await writeAtomic(path, configWorkspace(ctx), 0o600);
   return path;
+}
+
+// ---------------------------------------------------------------------------
+// osq: ask osquery about this machine; bat colors the answer, fzf picks the table
+// ---------------------------------------------------------------------------
+
+/** A program on PATH, else mise's shim for it (a fresh `apply` has not reached your PATH yet). */
+function findTool(ctx: Context, name: string): string | undefined {
+  const onPath = Bun.which(name, { PATH: ctx.env["PATH"] ?? "" });
+  if (onPath) return onPath;
+  const shim = join(ctx.miseShims, isWindows ? `${name}.exe` : name);
+  return existsSync(shim) ? shim : undefined;
+}
+
+async function osq(
+  ctx: Context,
+  sql: string | undefined,
+  options: { tables?: boolean; columns?: string; json?: boolean },
+): Promise<number> {
+  const osqueryi = findTool(ctx, "osqueryi");
+  if (!osqueryi)
+    throw new UsageError(
+      "osqueryi is not installed. Run workshop doctor for the install command for this machine.",
+    );
+  const ask = (...args: string[]) => {
+    const r = Bun.spawnSync([osqueryi, ...args], {
+      env: ctx.env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return {
+      code: r.exitCode ?? 1,
+      out: r.stdout.toString(),
+      err: r.stderr.toString(),
+    };
+  };
+  const tableNames = (): string[] => parseTables(ask(".tables").out);
+  if (options.tables) {
+    for (const name of tableNames()) console.log(name);
+    return 0;
+  }
+  if (options.columns !== undefined) {
+    const r = ask("--json", columnsQuery(options.columns));
+    if (r.code !== 0) throw new Error(r.err.trim() || "osqueryi failed.");
+    const rows: unknown = JSON.parse(r.out || "[]");
+    for (const row of Array.isArray(rows) ? rows : [])
+      if (isObject(row)) console.log(`${row["name"]}  ${row["type"]}`);
+    return 0;
+  }
+  let query = sql;
+  if (query === undefined) {
+    const fzf = findTool(ctx, "fzf");
+    if (!process.stdin.isTTY || !fzf)
+      throw new UsageError(
+        'Give a query, for example: workshop osq "select name, pid from processes limit 5". With fzf installed and a terminal, workshop osq alone lets you pick a table.',
+      );
+    const picked = Bun.spawnSync(
+      [
+        fzf,
+        "--prompt",
+        "osquery table> ",
+        "--preview",
+        "workshop osq --columns {}",
+        "--preview-window",
+        "right,45%",
+      ],
+      {
+        env: ctx.env,
+        stdin: Buffer.from(tableNames().join("\n")),
+        stdout: "pipe",
+        stderr: "inherit",
+      },
+    );
+    const name = picked.stdout.toString().trim();
+    if (!name) return 130;
+    query = tableQuery(name);
+  }
+  const r = ask("--json", query);
+  if (r.code !== 0) {
+    console.error((r.err || r.out).trim() || "osqueryi failed.");
+    return r.code;
+  }
+  const bat = findTool(ctx, "bat");
+  if (!options.json && process.stdout.isTTY && bat) {
+    Bun.spawnSync([bat, "-l", "json", "-p", "--paging=never"], {
+      env: ctx.env,
+      stdin: Buffer.from(r.out),
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+  } else process.stdout.write(r.out);
+  return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -8450,6 +8562,24 @@ export async function buildCli(
     )
     .option("--json", "print JSON")
     .action((o: { json?: boolean }) => signin(ctx, !!o.json));
+
+  program
+    .command("osq")
+    .description(
+      "Ask osquery about this machine: a query, or pick a table with fzf; bat colors the answer",
+    )
+    .argument("[sql]", "the query to run")
+    .option("--tables", "list the table names")
+    .option("--columns <table>", "list a table's columns")
+    .option("--json", "print raw JSON, not colored")
+    .action(
+      async (
+        sql: string | undefined,
+        o: { tables?: boolean; columns?: string; json?: boolean },
+      ) => {
+        process.exitCode = await osq(ctx, sql, o);
+      },
+    );
 
   program
     .command("pins")

@@ -530,6 +530,11 @@ run changes nothing.
   `tools/site` from the typed model (no hand-written pages), highlight code at
   build time, draw diagrams from text, work in light and dark, and `bun run
   check` MUST fail when an internal link or section anchor does not resolve.
+- **FR-102**: On Linux, `apply` MUST install osquery by default through mise's GitHub
+  backend; on macOS and Windows, where that backend cannot unpack the release, `doctor`
+  MUST advise the system installer instead. `workshop osq` MUST run a query through
+  `osqueryi`, color the answer with `bat` and pick a table with `fzf` only at a terminal, and
+  print plain JSON otherwise.
 - **FR-029**: `workshop doctor` MUST report whether GitHub is signed in and, if
   not, give the exact next step (`gh auth login --web --git-protocol https`
   then `gh auth setup-git`); interactive shells MUST remind at most once a
@@ -659,6 +664,7 @@ run changes nothing.
 | FR-073 to FR-075       | Shahid N. Shah, direct statements, 2026-11-27 (`workshop profile catalog`; a `profile.d/*.ts.md` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")                                     |
 | FR-076, FR-077         | Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")                                                                                                               |
 | FR-094                 | Shahid N. Shah, direct statement, 2026-11-28 ("finish whatever is unfinished"; ssh extraction from the approved plan)                                                                                                                                                                                                             |
+| FR-102                 | Shahid N. Shah, direct statement, 2026-11-29 ("osquery should be installed in workshop by default with default integration to any utilities that we already have installed by mise")                                                                                                                                              |
 | FR-101                 | Shahid N. Shah, direct statement, 2026-11-29 ("cut [the README] to something short and sweet ... for the full documentation we need a GitHub Pages site")                                                                                                                                                                         |
 | FR-100                 | Shahid N. Shah, direct statement, 2026-11-29 ("a good way to list GitHub repos I have access to ... use workshop git add on those"; "go")                                                                                                                                                                                         |
 | FR-099                 | Shahid N. Shah, direct statement, 2026-11-29 ("add a new workshop git adopt ... asks one at a time")                                                                                                                                                                                                                              |

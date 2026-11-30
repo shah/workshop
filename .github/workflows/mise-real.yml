@@ -73,6 +73,12 @@ jobs:
             printf '%s: ' "$t"
             "$mise" exec -- "$t" --version | head -1
           done
+          # osquery comes through mise's GitHub backend on Linux only (a .pkg on macOS, an .msi on Windows).
+          if [ "$RUNNER_OS" = Linux ]; then
+            printf 'osqueryi: '; "$mise" exec -- osqueryi --version | head -1
+            "$HOME/.local/bin/workshop" osq --json "select version from osquery_info" | tee osq.json
+            grep -q '"version"' osq.json
+          fi
       - name: A project that sets locked = true is not tripped by workshop's tools
         if: runner.os != 'Windows'
         shell: bash

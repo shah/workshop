@@ -75,8 +75,8 @@ into your account (no \`sudo\`) and keeps them current, on every OS. The bootstr
 installs mise; \`apply\` writes the tool list to
 \`$XDG_CONFIG_HOME/mise/conf.d/workshop.toml\` (your own \`config.toml\` wins), and
 runs \`mise install\`. It fails loudly if a tool is still missing.`),
-  p(`Default tools, all at the latest release: Bun, Oh My Posh, \`gh\`, \`ripgrep\`, \`fd\`, \`bat\`, \`fzf\`, \`eza\`, \`zoxide\` and
-\`atuin\`. \`workshop shell\` activates mise, so a project's own \`mise.toml\` just
+  p(`Default tools, all at the latest release: Bun, Oh My Posh, \`gh\`, \`ripgrep\`, \`fd\`, \`bat\`, \`fzf\`, \`eza\`, \`zoxide\`,
+\`atuin\` and, on Linux, \`osquery\` (see [Asking osquery](#asking-osquery-about-this-machine-workshop-osq)). \`workshop shell\` activates mise, so a project's own \`mise.toml\` just
 works. A mise you already have is used as it is (never installed twice), as
 long as it is 2026.11.14 or newer; \`apply\` stops with a clear message if it is
 older. Change the list in your private config:`),
@@ -114,6 +114,21 @@ is left alone. \`workshop apply\` tells zoxide about your registered checkouts
 (\`workshop git list\`) so they are found before you have visited them. For a
 directory you've never been in, use \`fzf\`'s \`Alt-C\`. Turn it off with
 \`tools: { zoxide: false }\`.`),
+  h(2, `Asking osquery about this machine: \`workshop osq\``),
+  p(`[osquery](https://osquery.io) turns the machine into SQL tables: processes, listening ports, users, installed
+packages, startup items. On Linux (x64 and Arm) \`apply\` installs \`osqueryi\` through mise's GitHub backend, because
+mise's registry has no short name for it. osquery ships a \`.pkg\` on macOS and an \`.msi\` on Windows, which that
+backend cannot unpack, so there \`workshop doctor\` shows it as optional and prints the system installer
+(\`brew install --cask osquery\`, \`winget install --id osquery.osquery -e\`). Everything below works wherever
+\`osqueryi\` is found. \`osqueryd\` (the always-on daemon) is not started.`),
+  code("sh", `workshop osq "select name, pid from processes order by resident_size desc limit 5"
+workshop osq                      # pick a table with fzf; the preview shows its columns
+workshop osq --tables             # every table name
+workshop osq --columns listening_ports
+workshop osq --json "select * from users"   # raw JSON for scripts`),
+  p(`It plugs into the tools you already have from mise. \`bat\` colors the JSON when you are at a terminal,
+\`fzf\` picks the table and previews its columns, and a pipe or \`--json\` gives plain JSON for \`jq\`-style
+tools. An agent can call it too: it prints JSON whenever there is no terminal.`),
   h(2, "History, pickers and fish-style editing"),
   ul(
     `**Atuin** (a default tool) owns Ctrl-R: searchable history with directory,
@@ -427,6 +442,7 @@ the bootstrap and \`workshop git clone workshop\` put it in
       [`\`workshop doctor [--json]\``, "Check tools and print install commands for this distribution and package manager."],
       [`\`workshop context [--json]\``, "Where am I? OS, shell, tools, git state, profiles, sandbox, problems."],
       [`\`workshop commands [--json]\``, `Every command, what it does to the machine, and whether it takes \`--json\`.`],
+      [`\`workshop osq [SQL] [--tables] [--columns T] [--json]\``, "Ask osquery about this machine; bat colors the answer, fzf picks a table."],
       [`\`workshop signin [--json]\``, "Who is signed in (GitHub, Codex, Claude, ssh-agent) and the command to sign in."],
       [`\`workshop agent status\\|start\``, "Agent CLIs installed; start one on its own branch worktree."],
       [`\`workshop vscode [--yes] [--json]\``, "Fill VS Code settings (fill-only), list extensions. "],
