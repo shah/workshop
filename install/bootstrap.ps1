@@ -103,8 +103,11 @@
     $oldLocked = $env:MISE_LOCKED
     try {
       $env:MISE_LOCKED = '0'
-      $path = & $mise exec bun@latest -- where.exe bun | Select-Object -First 1
-      if ($LASTEXITCODE -ne 0 -or -not $path) { throw "mise could not install Bun." }
+      # Take every line, then the first: stopping the pipe early leaves $LASTEXITCODE unset.
+      $lines = @(& $mise exec bun@latest -- where.exe bun)
+      $code = $LASTEXITCODE
+      $path = $lines | Where-Object { $_ } | Select-Object -First 1
+      if ($code -ne 0 -or -not $path) { throw "mise could not install Bun." }
     } finally {
       if ($null -eq $oldLocked) { Remove-Item Env:MISE_LOCKED -ErrorAction SilentlyContinue } else { $env:MISE_LOCKED = $oldLocked }
       Pop-Location
