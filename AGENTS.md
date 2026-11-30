@@ -99,7 +99,8 @@ Rules for a person or an AI agent changing anything in this repository.
   them.
 - `workshop.omp.json` is the coach theme from
   github.com/strategy-coach/workspaces-host
-  (`dot_config/oh-my-posh/coach.omp.json`) with one change: the path segment's
+  (`dot_config/oh-my-posh/coach.omp.json`) with two changes: the OS segment shows the
+  current user after the logo, and the path segment's
   template shows a host icon and `owner/repo` for folders under
   `$WORKSPACES_HOME/<host>/`. Keep every other byte as upstream, and don't
   reformat it; `.prettierignore` keeps `bun fmt` away from it.

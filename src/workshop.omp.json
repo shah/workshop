@@ -9,7 +9,7 @@
           "foreground": "#000000",
           "leading_diamond": "\u256d\u2500\ue0b2",
           "style": "diamond",
-          "template": " {{ if .WSL }}WSL at {{ end }}{{.Icon}} ",
+          "template": " {{ if .WSL }}WSL at {{ end }}{{.Icon}} {{ .UserName }} ",
           "type": "os"
         },
         {
