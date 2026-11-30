@@ -1,0 +1,48 @@
+name: osquery spike
+
+# Does mise install osquery on every platform? Runs on demand only; never part of the gate.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: osquery (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          [
+            ubuntu-latest,
+            ubuntu-24.04-arm,
+            macos-latest,
+            macos-15-intel,
+            windows-latest,
+            windows-11-arm,
+          ]
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: jdx/mise-action@v2
+        with:
+          version: 2026.11.14
+          install: false
+          cache: false
+      - name: registry names
+        shell: bash
+        run: mise registry 2>&1 | grep -i osquery || echo "no osquery in the mise registry"
+      - name: install through the github backend
+        shell: bash
+        run: |
+          mise use -g "github:osquery/osquery@latest" 2>&1 || echo "INSTALL FAILED"
+          mise ls 2>&1
+          mise where github:osquery/osquery 2>&1 || true
+          find "$(mise where github:osquery/osquery 2>/dev/null)" -maxdepth 5 -type f \( -name 'osquery*' \) 2>/dev/null | head -20
+      - name: run it
+        shell: bash
+        run: |
+          mise exec -- osqueryi --version 2>&1 || echo "osqueryi not on PATH"
+          mise exec -- osqueryi --json "select version from osquery_info" 2>&1 || true
