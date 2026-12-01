@@ -107,8 +107,9 @@
       # GitHub's download servers now and then hand back a damaged file, so a failed install gets two more tries.
       $path = $null
       foreach ($attempt in 1..3) {
-        $lines = @(& $mise exec bun@latest -- where.exe bun)
-        $code = $LASTEXITCODE
+        # mise writes progress to stderr; under a caller's `2>&1` Windows PowerShell 5.1 turns that into errors, so do not stop on them (the exit code decides).
+        $savedPreference = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try { $lines = @(& $mise exec bun@latest -- where.exe bun); $code = $LASTEXITCODE } finally { $ErrorActionPreference = $savedPreference }
         $path = $lines | Where-Object { $_ } | Select-Object -First 1
         if ($code -eq 0 -and $path) { break }
         $path = $null
@@ -201,6 +202,7 @@
   }
   $exe = $bun[0]
   $lead = @($bun | Select-Object -Skip 1)
-  & $exe @lead --no-env-file $script apply --yes @args
+  $savedPreference = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & $exe @lead --no-env-file $script apply --yes @args } finally { $ErrorActionPreference = $savedPreference }
   if ($LASTEXITCODE -ne 0) { throw "workshop apply failed (exit $LASTEXITCODE)." }
 } @args
