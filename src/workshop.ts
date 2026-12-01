@@ -310,7 +310,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.10";
+export const cliVersion = "0.19.11";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4232,6 +4232,12 @@ function repoPath(
   repo: Repository,
 ): string {
   if (repo.path) return resolve(expandHome(ctx, repo.path));
+  // A local checkout registered by its own path stays usable (as "missing") after the folder is deleted.
+  if (
+    isAbsolute(expandHome(ctx, repo.source)) &&
+    !existsSync(expandHome(ctx, repo.source))
+  )
+    return resolve(expandHome(ctx, repo.source));
   return defaultCheckout(
     workspacesRoot(ctx, config),
     parseGitSource(repo.source),
