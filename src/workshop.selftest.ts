@@ -563,6 +563,16 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       "another-value",
     );
     check("set-secret adds a second secret", s3.code === 0, s3.out + s3.err);
+    const afterSecret = json<{
+      checks: Array<{ check: string; status: string }>;
+    }>(cli(["doctor", "--json"]));
+    check(
+      "doctor sees the age key once a secret is set",
+      afterSecret?.checks.some(
+        (c) => c.check === "age key" && c.status === "ok",
+      ) === true,
+      JSON.stringify(afterSecret?.checks.filter((c) => c.check === "age key")),
+    );
     const summary = json<{ secrets: number }>(
       cli(["config", "check", "--json"]),
     );
