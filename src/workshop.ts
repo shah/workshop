@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.5";
+export const cliVersion = "0.19.6";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -429,9 +429,9 @@ export const commandNames = [
   "ux fonts install",
   "signin",
   "osq",
-  "usage",
-  "fix",
   "undo",
+  "fix",
+  "usage",
   "telemetry status",
   "telemetry on",
   "telemetry off",
@@ -10356,8 +10356,14 @@ async function recordCommandUsage(
 ): Promise<void> {
   try {
     const ctx = makeContext();
-    // `shell` runs at every shell start and is not a thing the person did.
-    if (argv[0] === "shell" || !telemetryEnabled(ctx)) return;
+    // `shell` runs at every shell start and is not a thing the person did, and
+    // `uninstall` just deleted the folder these records would go into.
+    if (
+      argv[0] === "shell" ||
+      argv[0] === "uninstall" ||
+      !telemetryEnabled(ctx)
+    )
+      return;
     await recordUsage(usageFiles(ctx.stateDir), {
       startedAt: startedAt.toISOString(),
       command: commandNameOf(argv, commandNames),
