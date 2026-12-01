@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.3";
+export const cliVersion = "0.19.4";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -3483,6 +3483,7 @@ export type ShellOp =
   | { kind: "zsh-plugins" }
   | { kind: "psreadline" }
   | { kind: "pwsh-extras" }
+  | { kind: "windows-hints" }
   | { kind: "prompt"; theme: string; binary: string };
 
 /** Variables that agents set in the shells they start. WORKSHOP_AGENT=1 or 0 overrides the guess. */
@@ -3603,6 +3604,7 @@ export function shellOps(
   if (config.tools?.["atuin"] !== false && !agent) ops.push({ kind: "atuin" });
   if (!agent) {
     if (shell === "zsh") ops.push({ kind: "zsh-plugins" });
+    if (shell === "bash" || shell === "zsh") ops.push({ kind: "windows-hints" });
     if (shell === "pwsh") {
       ops.push({ kind: "psreadline" });
       ops.push({ kind: "pwsh-extras" });
@@ -3818,6 +3820,8 @@ function renderPosix(shell: "bash" | "zsh", op: ShellOp): string[] {
             " ",
           )}; do if [[ -r $__workshop_f ]]; then source "$__workshop_f"; break; fi; done; unset __workshop_f; fi`;
       });
+    case "windows-hints":
+      return windowsHintLines(shell);
     case "psreadline":
     case "pwsh-extras":
       return [];
@@ -3893,6 +3897,7 @@ function renderFish(op: ShellOp): string[] {
     case "zsh-plugins":
     case "psreadline":
     case "pwsh-extras":
+    case "windows-hints":
       return [];
     case "prompt":
       return [
@@ -3922,6 +3927,40 @@ export const unixHints: Readonly<Record<string, string>> = {
   ps: "Get-Process",
   kill: "Stop-Process -Id PID",
 };
+
+/** Windows commands people type in bash or zsh, with what to type instead. */
+export const windowsHints: Readonly<Record<string, string>> = {
+  dir: "ls -la",
+  cls: "clear   (or Ctrl+L)",
+  type: "cat FILE",
+  del: "rm FILE",
+  copy: "cp SRC DEST",
+  move: "mv SRC DEST",
+  ren: "mv OLD NEW",
+  md: "mkdir DIR",
+  ipconfig: "ip addr   (macOS: ifconfig)",
+  tasklist: "ps aux",
+  taskkill: "kill PID",
+  findstr: "grep PATTERN FILE",
+  where: "command -v NAME   (or: which NAME)",
+  notepad: "$EDITOR FILE",
+  explorer: "xdg-open .   (macOS: open .)",
+};
+
+/** Shell lines that print a hint for a mistyped Windows command, then fall back to the shell's own message. */
+export function windowsHintLines(shell: "bash" | "zsh"): string[] {
+  const table = Object.entries(windowsHints)
+    .map(([k, v]) => `${k}) __workshop_h=${quotePosix(v)};;`)
+    .join(" ");
+  const hint = `case "$1" in ${table} esac; if [ -n "\${__workshop_h-}" ]; then printf 'workshop: %s is a Windows command. Try: %s\\n' "$1" "$__workshop_h" >&2; unset __workshop_h; fi`;
+  if (shell === "bash")
+    return [
+      `if [[ $- == *i* ]] && ! declare -F __workshop_cnf >/dev/null; then if declare -F command_not_found_handle >/dev/null; then eval "__workshop_cnf_prev() $(declare -f command_not_found_handle | tail -n +2)"; fi; __workshop_cnf() { ${hint}; }; command_not_found_handle() { __workshop_cnf "$@"; if declare -F __workshop_cnf_prev >/dev/null; then __workshop_cnf_prev "$@"; else printf 'bash: %s: command not found\\n' "$1" >&2; return 127; fi; }; fi`,
+    ];
+  return [
+    `if [[ -o interactive ]] && (( ! \${+functions[__workshop_cnf]} )); then if (( \${+functions[command_not_found_handler]} )); then functions -c command_not_found_handler __workshop_cnf_prev; fi; __workshop_cnf() { ${hint}; }; command_not_found_handler() { __workshop_cnf "$@"; if (( \${+functions[__workshop_cnf_prev]} )); then __workshop_cnf_prev "$@"; else print -u2 "zsh: command not found: $1"; return 127; fi; }; fi`,
+  ];
+}
 
 /** Small helpers a PowerShell session lacks, each defined only when nothing by that name exists. */
 export const pwshHelpers: ReadonlyArray<readonly [string, string]> = [
@@ -4070,6 +4109,8 @@ function renderPwsh(op: ShellOp): string[] {
       ];
     case "pwsh-extras":
       return pwshExtrasLines(undefinedCommand);
+    case "windows-hints":
+      return [];
     case "fzf":
     case "ble":
     case "zsh-plugins":
