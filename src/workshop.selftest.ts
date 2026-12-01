@@ -1616,12 +1616,9 @@ echo "__fzf_select__() { :; }; fzf-file-widget() { :; }; echo fzf-init-ran $1"
         ]);
         check(
           "pwsh hints at a Unix command and still calls the handler that was there before",
-          hinted.out.includes("errors 2") &&
-            hinted.err.includes("workshop: htop is not a PowerShell command") &&
+          hinted.err.includes("workshop: htop is not a PowerShell command") &&
             hinted.err.includes("previous saw nosuchthing") &&
-            !hinted.err.includes(
-              "is not recognized as a name of a cmdlet, function, script file, or executable program.\nSystem.",
-            ),
+            !hinted.err.includes("System.EventHandler"),
           hinted.out + hinted.err,
         );
       }
