@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.17.0";
+export const cliVersion = "0.18.0";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4175,6 +4175,45 @@ function isEmptyDir(path: string): boolean {
   }
 }
 
+/** The text on the clipboard, or undefined when this machine has no way to read it. */
+export function clipboardText(ctx: Context): string | undefined {
+  const tries: string[][] =
+    ctx.platform === "windows"
+      ? [["powershell", "-NoProfile", "-Command", "Get-Clipboard"]]
+      : ctx.platform === "macos"
+        ? [["pbpaste"]]
+        : [
+            ["wl-paste", "--no-newline"],
+            ["xclip", "-selection", "clipboard", "-o"],
+            ["xsel", "--clipboard", "--output"],
+          ];
+  for (const command of tries) {
+    if (!Bun.which(command[0] ?? "", { PATH: ctx.env["PATH"] ?? "" })) continue;
+    const text = capture(command, { env: ctx.env });
+    if (text !== undefined) return text.trim();
+  }
+  return undefined;
+}
+
+/** `workshop git add` with no argument: the repository link you copied. */
+function clipboardRepository(ctx: Context): string {
+  const text = clipboardText(ctx);
+  if (text === undefined)
+    throw new UsageError(
+      "Give a repository (a URL or owner/repo). This machine has no clipboard command to read a copied link from.",
+    );
+  const line = text.split(/\r?\n/)[0]?.trim() ?? "";
+  try {
+    parseGitSource(line);
+  } catch {
+    throw new UsageError(
+      "The clipboard does not hold a repository link. Copy one (https://github.com/owner/repo, or owner/repo) and run this again.",
+    );
+  }
+  say(`Using the copied link: ${line}`, "action");
+  return line;
+}
+
 async function gitAdd(
   ctx: Context,
   input: string,
@@ -5493,6 +5532,13 @@ async function doctor(ctx: Context): Promise<{
   const synced = oneDriveNotice(ctx);
   if (synced)
     checks.push({ check: "pwsh profile", status: "warn", detail: synced });
+  checks.push({
+    check: "telemetry",
+    status: "ok",
+    detail: telemetryEnabled(ctx)
+      ? "local usage records are on (command names and timings only, never sent anywhere); workshop telemetry off turns them off"
+      : "local usage records are off",
+  });
   if (isWindows) {
     const root = workspacesRoot(ctx, config);
     const inCloud = insideOneDrive(root, ctx.env);
@@ -9253,16 +9299,19 @@ export async function buildCli(
     .description(
       "Register a repository (URL, owner/repo, or path) and clone it",
     )
-    .argument("<source>", "Git URL, GitHub owner/repo, or local path")
+    .argument(
+      "[source]",
+      "Git URL, GitHub owner/repo, or local path (nothing: take the link you copied)",
+    )
     .option("--name <name>", "registry name")
     .option("--path <path>", "checkout path instead of the default")
     .option("--in-place", "register an existing checkout where it is")
     .option("--no-clone", "register only")
     .action(
       async (
-        source: string,
+        source: string | undefined,
         o: { name?: string; path?: string; inPlace?: boolean; clone: boolean },
-      ) => gitAdd(ctx, source, o),
+      ) => gitAdd(ctx, source ?? clipboardRepository(ctx), o),
     );
   git
     .command("adopt")
