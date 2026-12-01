@@ -5653,21 +5653,20 @@ async function doctor(ctx: Context): Promise<{
   const synced = oneDriveNotice(ctx);
   if (synced)
     checks.push({ check: "pwsh profile", status: "warn", detail: synced });
-  if (existsSync(secretsFile(ctx))) {
+  {
+    // Never prints the key, only whether it is there.
     const key = ageKeyFile(ctx);
-    checks.push(
-      existsSync(key)
-        ? {
-            check: "age key",
-            status: "ok",
-            detail: `${tilde(ctx, key)} opens ${tilde(ctx, secretsFile(ctx))}`,
-          }
-        : {
-            check: "age key",
-            status: "warn",
-            detail: `${tilde(ctx, secretsFile(ctx))} exists but its age key ${tilde(ctx, key)} does not; restore the key from your password manager or vault (or set SOPS_AGE_KEY_FILE)`,
-          },
-    );
+    const hasKey = existsSync(key);
+    const hasSecrets = existsSync(secretsFile(ctx));
+    checks.push({
+      check: "age key",
+      status: hasSecrets && !hasKey ? "warn" : "ok",
+      detail: hasKey
+        ? `present at ${tilde(ctx, key)}`
+        : hasSecrets
+          ? `${tilde(ctx, secretsFile(ctx))} exists but its age key ${tilde(ctx, key)} does not; restore the key from your password manager or vault (or set SOPS_AGE_KEY_FILE)`
+          : `none yet at ${tilde(ctx, key)}; workshop config set-secret makes one the first time`,
+    });
   }
   checks.push({
     check: "telemetry",
