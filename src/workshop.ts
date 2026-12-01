@@ -11,6 +11,7 @@
  * any bootstrap) a second time reports "No changes needed."
  */
 import { miseDataDir } from "./lib/misepath";
+import { insideOneDrive, windowsPathProblem } from "./lib/winpaths";
 import { register as registerVscode } from "./lib/vscode.ts";
 import {
   constants,
@@ -284,7 +285,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.12.4";
+export const cliVersion = "0.12.5";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4359,6 +4360,13 @@ async function gitClone(
   const { config } = await loadEffective(ctx);
   const repos = selectRepos(config, name, all);
   let failed = 0;
+  if (isWindows) {
+    const synced = insideOneDrive(workspacesRoot(ctx, config), ctx.env);
+    if (synced)
+      throw new UsageError(
+        `The workspaces root ${tilde(ctx, workspacesRoot(ctx, config))} is inside OneDrive (${tilde(ctx, synced)}), which would sync every checkout to the cloud and fight Git. Point $WORKSPACES_HOME (or workspacesHome in the config) at a folder outside it, then run again.`,
+      );
+  }
   for (const repo of repos) {
     const path = repoPath(ctx, config, repo);
     const state = checkoutState(path);
@@ -4374,10 +4382,26 @@ async function gitClone(
       failed++;
       continue;
     }
+    if (isWindows) {
+      const source = parseGitSource(repo.source);
+      const segments =
+        source.kind === "remote" ? [source.host, ...source.segments] : [];
+      const problem = windowsPathProblem(segments, path);
+      if (problem) {
+        say(`${repo.name}: not cloned, ${problem}`, "error");
+        failed++;
+        continue;
+      }
+    }
     await mkdir(dirname(path), { recursive: true });
     say(`${repo.name}: cloning into ${tilde(ctx, path)}`, "action");
     const url = parseGitSource(repo.source).url;
     if (run(["git", "clone", "--quiet", "--", url, path]) !== 0) failed++;
+    else if (isWindows)
+      // Deep trees (node_modules) pass 260 characters; Git needs this once per clone.
+      run(["git", "-C", path, "config", "--local", "core.longpaths", "true"], {
+        quiet: true,
+      });
   }
   if (failed) throw new Error(`${failed} checkout(s) need attention.`);
 }
@@ -5316,6 +5340,30 @@ async function doctor(ctx: Context): Promise<{
   const synced = oneDriveNotice(ctx);
   if (synced)
     checks.push({ check: "pwsh profile", status: "warn", detail: synced });
+  if (isWindows) {
+    const root = workspacesRoot(ctx, config);
+    const inCloud = insideOneDrive(root, ctx.env);
+    if (inCloud)
+      checks.push({
+        check: "workspaces root",
+        status: "warn",
+        detail: `${tilde(ctx, root)} is inside OneDrive (${tilde(ctx, inCloud)}); \`workshop git clone\` refuses it. Set $WORKSPACES_HOME to a folder outside OneDrive`,
+      });
+    const longPaths = capture([
+      "reg",
+      "query",
+      "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+      "/v",
+      "LongPathsEnabled",
+    ]);
+    if (longPaths !== undefined && !/0x1\s*$/m.test(longPaths))
+      checks.push({
+        check: "long paths",
+        status: "warn",
+        detail:
+          "Windows long paths are off, so tools other than Git stop at 260 characters. Once, in an elevated PowerShell: Set-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem' LongPathsEnabled 1 -Type DWord",
+      });
+  }
   const conflict = await pwshPromptConflict(ctx);
   if (conflict)
     checks.push({

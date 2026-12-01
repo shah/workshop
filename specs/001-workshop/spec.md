@@ -540,6 +540,12 @@ run changes nothing.
   MUST advise the system installer instead. `workshop osq` MUST run a query through
   `osqueryi`, color the answer with `bat` and pick a table with `fzf` only at a terminal, and
   print plain JSON otherwise.
+- **FR-105**: On Windows, `workshop git clone` MUST refuse a workspaces root inside OneDrive,
+  refuse a checkout whose path has a name Windows cannot hold (a reserved device name, a
+  trailing dot or space, a forbidden character, over 255 characters per segment or 259 in
+  all), and set `core.longpaths` in each clone. `workshop doctor` MUST warn about a
+  root inside OneDrive and about Windows long paths being off. The pure checks MUST live
+  in `src/lib/winpaths.ts`.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or
