@@ -1572,7 +1572,7 @@ echo "__fzf_select__() { :; }; fzf-file-widget() { :; }; echo fzf-init-ran $1"
         check(
           `shell ${shell}: fzf ${shell === "pwsh" ? "is left to PSFzf" : "loads before Atuin, so Ctrl-R stays Atuin's"}`,
           shell === "pwsh"
-            ? fzfAt < 0
+            ? !/fzf --(bash|zsh|fish)\b/.test(out)
             : fzfAt > 0 && fzfAt < out.indexOf("atuin init"),
         );
       }
