@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.0";
+export const cliVersion = "0.19.1";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -5396,7 +5396,9 @@ async function doctor(ctx: Context): Promise<{
       ? ctx.poshBinary
       : tool.name === "mise" && existsSync(ctx.miseBinary)
         ? ctx.miseBinary
-        : null);
+        : tool.name === "osqueryi"
+          ? (findTool(ctx, "osqueryi") ?? null)
+          : null);
   const row = (
     name: string,
     purpose: string,
@@ -5986,7 +5988,14 @@ function findTool(ctx: Context, name: string): string | undefined {
   const onPath = Bun.which(name, { PATH: ctx.env["PATH"] ?? "" });
   if (onPath) return onPath;
   const shim = join(ctx.miseShims, isWindows ? `${name}.exe` : name);
-  return existsSync(shim) ? shim : undefined;
+  if (existsSync(shim)) return shim;
+  // The winget MSI for osquery installs outside PATH.
+  if (isWindows && name === "osqueryi") {
+    const pf = ctx.env["ProgramFiles"] ?? "C:\\Program Files";
+    const exe = join(pf, "osquery", "osqueryi.exe");
+    if (existsSync(exe)) return exe;
+  }
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------
