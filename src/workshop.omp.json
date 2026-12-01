@@ -30,7 +30,8 @@
             "{{ if or (.Working.Changed) (.Staging.Changed) }}#c4a000{{ end }}",
             "{{ if and (gt .Ahead 0) (gt .Behind 0) }}#f26d50{{ end }}",
             "{{ if gt .Ahead 0 }}#89d1dc{{ end }}",
-            "{{ if gt .Behind 0 }}#4e9a06{{ end }}"
+            "{{ if gt .Behind 0 }}#4e9a06{{ end }}",
+            "{{ $home := or .Env.HOME .Env.USERPROFILE }}{{ $ws := or .Env.WORKSPACES_HOME (printf \"%s/workspaces\" $home) }}{{ $pwd := replace \"\\\\\" \"/\" .PWD }}{{ if hasPrefix \"~\" $pwd }}{{ $pwd = printf \"%s%s\" $home (trimPrefix \"~\" $pwd) }}{{ end }}{{ if and (hasPrefix (printf \"%s/\" $ws) (printf \"%s/\" $pwd)) (not .Working.Changed) (not .Staging.Changed) (eq .Ahead 0) (eq .Behind 0) }}#B38CFF{{ end }}"
           ],
           "foreground": "#000000",
           "powerline_symbol": "\ue0b0",

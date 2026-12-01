@@ -530,6 +530,9 @@ Tab shows a menu, Up and Down search history, the usual Ctrl and Alt line-editin
 and define small helpers (\`..\`, \`up\`, \`touch\`, \`open\`, \`path\`, \`ports\`,
 \`killall\`, \`export\`, \`unset\`, \`wcd\` to jump to a checkout under the workspaces root, and the short git names) only where nothing by that name
 exists. None of it MUST run when an agent drives the shell.`),
+  fr("FR-107", `The shipped Oh My Posh theme MUST draw the git segment purple (#B38CFF) when the
+current folder is inside the workspaces root and the repository is clean and in sync;
+any other state keeps its usual colour.`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it
 writes to is inside OneDrive (and \`apply\` MUST say so when it changes anything), and
 when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or
