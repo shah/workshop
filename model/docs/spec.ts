@@ -533,6 +533,9 @@ exists. None of it MUST run when an agent drives the shell.`),
   fr("FR-107", `The shipped Oh My Posh theme MUST draw the git segment purple (#B38CFF) when the
 current folder is inside the workspaces root and the repository is clean and in sync;
 any other state keeps its usual colour.`),
+  fr("FR-108", `On Windows, \`workshop doctor\` MUST warn when PowerShell's execution policy is
+Restricted or AllSigned and print the \`Set-ExecutionPolicy\` command for the current
+user. workshop MUST NOT change the policy itself.`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it
 writes to is inside OneDrive (and \`apply\` MUST say so when it changes anything), and
 when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

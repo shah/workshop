@@ -285,7 +285,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.12.12";
+export const cliVersion = "0.12.13";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -5439,6 +5439,19 @@ async function doctor(ctx: Context): Promise<{
         check: "workspaces root",
         status: "warn",
         detail: `${tilde(ctx, root)} is inside OneDrive (${tilde(ctx, inCloud)}); \`workshop git clone\` refuses it. Set $WORKSPACES_HOME to a folder outside OneDrive`,
+      });
+    const policy = capture([
+      "powershell",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "Get-ExecutionPolicy",
+    ])?.trim();
+    if (policy && ["Restricted", "AllSigned"].includes(policy))
+      checks.push({
+        check: "execution policy",
+        status: "warn",
+        detail: `PowerShell's policy is ${policy}, which blocks workshop's profile and scripts. workshop leaves it alone; to allow local scripts for your account: Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`,
       });
     const longPaths = capture([
       "reg",
