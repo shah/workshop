@@ -601,6 +601,10 @@ run changes nothing.
   address and port, source and banner. On any UniFi failure it MUST write a trace under
   `$XDG_STATE_HOME/workshop/logs/` and print its path; the key appears there only as its length and an
   8-hex SHA-256 prefix, and a 401 everywhere while the console page answers MUST be reported as a cloud key.
+- **FR-121**: workshop MUST NOT run Windows PowerShell 5.1 (`powershell.exe`): no command starts it, the pwsh init code
+  refuses to load in it and says to install PowerShell 7, and the bootstrap stops with the same advice. Once a day, from the
+  background update check, workshop MUST compare the installed `pwsh` with the newest stable PowerShell release and the
+  interactive shell greeting MUST print the upgrade command when a newer one exists.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

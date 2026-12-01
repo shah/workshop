@@ -148,6 +148,7 @@ import {
   type HostSource,
   paletteFragment,
 } from "./lib/termfrag.ts";
+import { pwshNotice, windowsPowerShellRefusal } from "./lib/pwshcheck.ts";
 
 export { upsertBlock };
 
@@ -310,7 +311,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.21";
+export const cliVersion = "0.19.22";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -3664,6 +3665,10 @@ export function renderShell(shell: Shell, ops: readonly ShellOp[]): string {
   const lines: string[] = [
     `# workshop ${cliVersion} shell init (${shell}). Generated; do not edit.`,
   ];
+  if (shell === "pwsh")
+    lines.push(
+      `if ($PSVersionTable.PSVersion.Major -lt 7) { [Console]::Error.WriteLine('${windowsPowerShellRefusal}'); return }`,
+    );
   for (const op of ops) {
     switch (shell) {
       case "bash":
@@ -4279,7 +4284,7 @@ function isEmptyDir(path: string): boolean {
 export function clipboardText(ctx: Context): string | undefined {
   const tries: string[][] =
     ctx.platform === "windows"
-      ? [["powershell", "-NoProfile", "-Command", "Get-Clipboard"]]
+      ? [["pwsh", "-NoProfile", "-Command", "Get-Clipboard"]]
       : ctx.platform === "macos"
         ? [["pbpaste"]]
         : [
@@ -6982,6 +6987,8 @@ export type State = {
   sshHintFor?: string;
   /** What the owner said about Nerd Fonts in the terminal they look at. */
   fonts?: { kind: FontWord; at: string };
+  /** The daily PowerShell check: when it ran, the newest stable release, and the version installed then. */
+  pwshCheck?: { at: string; latest?: string; installed?: string };
   update: UpdateCheck;
 };
 const emptyState: State = { version: 1, update: { kind: "never" } };
@@ -7071,6 +7078,13 @@ export async function readState(ctx: Context): Promise<State> {
         (isObject(v["fonts"]) &&
           member(fontWords, v["fonts"]["kind"]) &&
           typeof v["fonts"]["at"] === "string")) &&
+      (v["pwshCheck"] === undefined ||
+        (isObject(v["pwshCheck"]) &&
+          typeof v["pwshCheck"]["at"] === "string" &&
+          (v["pwshCheck"]["latest"] === undefined ||
+            typeof v["pwshCheck"]["latest"] === "string") &&
+          (v["pwshCheck"]["installed"] === undefined ||
+            typeof v["pwshCheck"]["installed"] === "string"))) &&
       isUpdateCheck(v["update"])
     )
       return v as State;
@@ -7117,6 +7131,60 @@ async function writeState(ctx: Context, state: State): Promise<void> {
   );
 }
 
+const pwshCheckIntervalMs = 24 * 60 * 60 * 1000;
+
+/** Once a day: which stable PowerShell is newest on GitHub, and which one is installed. Never fails. */
+async function checkPwsh(ctx: Context): Promise<void> {
+  try {
+    const state = await readState(ctx);
+    const last = Date.parse(state.pwshCheck?.at ?? "");
+    if (Date.now() - last < pwshCheckIntervalMs) return;
+    const pwsh = Bun.which("pwsh", { PATH: ctx.env["PATH"] ?? "" });
+    if (!pwsh) return;
+    const installed = capture(
+      [
+        pwsh,
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$PSVersionTable.PSVersion.ToString()",
+      ],
+      { env: ctx.env },
+    )?.trim();
+    let latest: string | undefined;
+    try {
+      const res = await fetch(
+        "https://api.github.com/repos/PowerShell/PowerShell/releases/latest",
+        {
+          headers: {
+            "User-Agent": "workshop",
+            Accept: "application/vnd.github+json",
+          },
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      if (res.ok) {
+        const body: unknown = await res.json();
+        if (isObject(body) && typeof body["tag_name"] === "string")
+          latest = body["tag_name"];
+      }
+    } catch {
+      /* offline: record the attempt, try again tomorrow */
+    }
+    const at = new Date().toISOString();
+    await patchState(ctx, (st) => ({
+      ...st,
+      pwshCheck: {
+        at,
+        ...(latest ? { latest } : {}),
+        ...(installed ? { installed } : {}),
+      },
+    }));
+  } catch {
+    /* a background check never reports */
+  }
+}
+
 /** Ask the checkout's origin for the ref, record the answer, and report it. Never changes the checkout. */
 async function checkForUpdate(
   ctx: Context,
@@ -7145,6 +7213,7 @@ async function checkForUpdate(
     update = { kind: "failed", at, ref, error: (error as Error).message };
   }
   await patchState(ctx, (st) => ({ ...st, update }));
+  await checkPwsh(ctx);
   if (update.kind === "failed") {
     if (!quiet) say(update.error, "error");
     return 1;
@@ -7241,8 +7310,16 @@ async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
     const installed = await installedRevision(ctx);
     const notice = updateNotice(u, installed, tty);
     if (notice) process.stderr.write(`${notice}\n`);
+    const pn = pwshNotice(
+      state.pwshCheck?.installed,
+      state.pwshCheck?.latest,
+      ctx.platform,
+    );
+    if (pn) process.stderr.write(`${tty ? `\x1b[1;33m${pn}\x1b[0m` : pn}\n`);
     const now = Date.now();
-    const due = updateDue(u, installed, now);
+    const pwshDue =
+      now - Date.parse(state.pwshCheck?.at ?? "") > pwshCheckIntervalMs;
+    const due = updateDue(u, installed, now) || pwshDue;
     if (due) {
       await patchState(ctx, (st) => ({
         ...st,
@@ -9094,15 +9171,12 @@ export function detectFonts(ctx: Context, saved?: FontWord): FontEvidence {
     };
   if (ctx.platform === "windows" || ctx.platform === "wsl") {
     const script = windowsFontScript;
-    // PowerShell 7 when it is there; Windows PowerShell 5.1 only as a fallback.
+    // PowerShell 7 only: Windows PowerShell 5.1 is deprecated and never started.
+    const pwshExe = Bun.which("pwsh", { PATH: ctx.env["PATH"] ?? "" });
+    if (!pwshExe)
+      return { kind: "unknown", why: "PowerShell 7 is not installed" };
     const out = capture(
-      [
-        Bun.which("pwsh", { PATH: ctx.env["PATH"] ?? "" }) ?? "powershell.exe",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        script,
-      ],
+      [pwshExe, "-NoProfile", "-NonInteractive", "-Command", script],
       { env: ctx.env },
     );
     return out

@@ -1,0 +1,23 @@
+import { expect, test } from "bun:test";
+import { isNewer, pwshNotice, parseVersion } from "./pwshcheck.ts";
+
+test("parseVersion", () => {
+  expect(parseVersion("v7.5.4")).toEqual([7, 5, 4]);
+  expect(parseVersion("x")).toBeUndefined();
+});
+test("isNewer", () => {
+  expect(isNewer("v7.6.0", "7.5.4")).toBe(true);
+  expect(isNewer("7.5.4", "7.5.4")).toBe(false);
+  expect(isNewer("7.5.3", "7.5.4")).toBe(false);
+  expect(isNewer("7.6.0-preview.1", "7.5.4")).toBe(false);
+  expect(isNewer("7.10.0", "7.9.9")).toBe(true);
+});
+test("pwshNotice", () => {
+  expect(pwshNotice("7.5.4", "v7.6.0", "windows")).toContain("winget upgrade");
+  expect(pwshNotice("7.6.0", "v7.6.0", "windows")).toBeUndefined();
+  expect(pwshNotice(undefined, "v7.6.0", "windows")).toBeUndefined();
+});
+test("refusal text is safe inside a PowerShell single-quoted string", async () => {
+  const { windowsPowerShellRefusal } = await import("./pwshcheck.ts");
+  expect(windowsPowerShellRefusal).not.toContain("'");
+});

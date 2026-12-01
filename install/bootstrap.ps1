@@ -1,4 +1,4 @@
-# workshop bootstrap for Windows 11+ (Windows PowerShell 5.1 or PowerShell 7).
+# workshop bootstrap for Windows 11+ (PowerShell 7 or newer; Windows PowerShell 5.1 is refused).
 #
 #   irm https://raw.githubusercontent.com/shah/workshop/main/install/bootstrap.ps1 | iex
 #   .\install\bootstrap.ps1             # from a checkout of github.com/shah/workshop
@@ -20,6 +20,12 @@
   Set-StrictMode -Version Latest
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
+
+  if ($PSVersionTable.PSVersion.Major -lt 7) {
+    Write-Host "workshop bootstrap: Windows PowerShell 5.1 is not supported. Install PowerShell 7 with: winget install --id Microsoft.PowerShell"
+    Write-Host "workshop bootstrap: then open 'PowerShell 7' (pwsh) and run this again."
+    return
+  }
 
   $Owner = 'shah'; $Repo = 'workshop'; $Directory = 'src'
   $MiseVersion = '2026.11.14'
