@@ -3692,6 +3692,57 @@ export const hooks = [
       );
     }
 
+    // F3, F4: doctor's read-only warnings about the PowerShell profile.
+    check(
+      "a profile inside OneDrive is recognised, others are not",
+      mod.oneDriveFolder(
+        "C:\\Users\\me\\OneDrive\\Documents\\PowerShell\\profile.ps1",
+      ) === "C:\\Users\\me\\OneDrive" &&
+        mod.oneDriveFolder("/home/me/OneDrive - Work/x/profile.ps1") ===
+          "/home/me/OneDrive - Work" &&
+        mod.oneDriveFolder("/home/me/.config/powershell/profile.ps1") ===
+          undefined,
+    );
+    check(
+      "a prompt started in a later profile is found, comments are not",
+      mod.promptInitLine(
+        "# oh-my-posh init pwsh\nSet-Alias a b\noh-my-posh init pwsh --config x | Invoke-Expression\n",
+      ) === 3 &&
+        mod.promptInitLine(
+          "Invoke-Expression (& starship init powershell)\n",
+        ) === 1 &&
+        mod.promptInitLine("# starship init\nGet-Date\n") === undefined,
+    );
+
+    if (Bun.which("pwsh")) {
+      const syncHome = join(root, "onedrive-home");
+      const syncConfig = join(syncHome, "OneDrive", "config");
+      const profiles = join(syncConfig, "powershell");
+      await mkdir(profiles, { recursive: true });
+      await writeFile(
+        join(profiles, "Microsoft.PowerShell_profile.ps1"),
+        "Get-Date | Out-Null\noh-my-posh init pwsh --config x.json | Invoke-Expression\n",
+      );
+      const syncEnv = {
+        ...baseEnv(syncHome),
+        XDG_CONFIG_HOME: syncConfig,
+      };
+      const d = cli(["doctor", "--json"], undefined, syncEnv);
+      check(
+        "doctor warns about a OneDrive profile and a competing prompt (real pwsh)",
+        d.out.includes("is inside OneDrive") &&
+          d.out.includes("starts its own prompt"),
+        JSON.stringify({
+          direct: await mod.pwshPromptConflict(mod.makeContext(syncEnv)),
+          files: readdirSync(profiles),
+          content: await readFile(
+            join(profiles, "Microsoft.PowerShell_profile.ps1"),
+            "utf8",
+          ),
+          err: d.err,
+        }),
+      );
+    }
     // F1: Bun already present, mise not on PATH: the bootstrap still installs its pinned mise.
     if (process.platform !== "win32" && Bun.which("sh")) {
       const noMiseHome = join(root, "boot-nomise");
