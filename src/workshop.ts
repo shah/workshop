@@ -11,6 +11,14 @@
  * any bootstrap) a second time reports "No changes needed."
  */
 import { miseDataDir } from "./lib/misepath";
+import {
+  atcConfig,
+  commandNameOf,
+  recordUsage,
+  shellKind,
+  usageFiles,
+  usageSummary,
+} from "./lib/telemetry";
 import { insideOneDrive, windowsPathProblem } from "./lib/winpaths";
 import { register as registerVscode } from "./lib/vscode.ts";
 import {
@@ -285,7 +293,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.12.13";
+export const cliVersion = "0.13.0";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -411,6 +419,11 @@ export const commandNames = [
   "ux fonts install",
   "signin",
   "osq",
+  "usage",
+  "telemetry status",
+  "telemetry on",
+  "telemetry off",
+  "telemetry clear",
   "pins",
   "mcp",
   "agent status",
@@ -528,6 +541,11 @@ export const commandEffects: Record<CommandName, Effect> = {
   "config edit": "change",
   signin: "query",
   osq: "emit",
+  usage: "query",
+  "telemetry status": "query",
+  "telemetry on": "change",
+  "telemetry off": "change",
+  "telemetry clear": "change",
   pins: "query",
   mcp: "emit",
   "agent status": "query",
@@ -5855,6 +5873,80 @@ function findTool(ctx: Context, name: string): string | undefined {
   return existsSync(shim) ? shim : undefined;
 }
 
+// ---------------------------------------------------------------------------
+// Local usage telemetry (src/lib/telemetry.ts): never leaves the machine
+// ---------------------------------------------------------------------------
+
+/** On by default; `workshop telemetry off` or WORKSHOP_TELEMETRY=0 turns it off. */
+export function telemetryEnabled(ctx: Context): boolean {
+  if (ctx.env["WORKSHOP_TELEMETRY"] === "0") return false;
+  return !existsSync(usageFiles(ctx.stateDir).off);
+}
+
+async function telemetryStatus(ctx: Context, json: boolean): Promise<void> {
+  const files = usageFiles(ctx.stateDir);
+  const rows = await usageSummary(files.db, 3650);
+  const total = rows.reduce((n, r) => n + r.runs, 0);
+  const result = {
+    enabled: telemetryEnabled(ctx),
+    records: total,
+    database: files.db,
+    otlp: files.otlp,
+    exported: false,
+  };
+  if (json) return void console.log(JSON.stringify(result, null, 2));
+  say(
+    `Usage telemetry is ${result.enabled ? "on" : "off"}: ${total} command record(s), kept on this machine only (${tilde(ctx, files.db)}). It records the command name, exit code, duration, version, OS and shell kind; never arguments, paths or names. Nothing is sent anywhere.`,
+    result.enabled ? "success" : "pending",
+  );
+}
+
+async function telemetrySwitch(ctx: Context, on: boolean): Promise<void> {
+  const off = usageFiles(ctx.stateDir).off;
+  await mkdir(ctx.stateDir, { recursive: true });
+  if (on) await rm(off, { force: true });
+  else await writeFile(off, "off\n");
+  say(`Usage telemetry is ${on ? "on" : "off"}.`, "success");
+}
+
+async function telemetryClear(ctx: Context): Promise<void> {
+  const files = usageFiles(ctx.stateDir);
+  for (const f of [files.db, `${files.db}-wal`, `${files.db}-shm`, files.otlp])
+    await rm(f, { force: true });
+  say("Deleted every usage record.", "success");
+}
+
+async function usageReport(
+  ctx: Context,
+  options: { days?: string; json?: boolean },
+): Promise<void> {
+  const days = Math.max(1, Number(options.days ?? 30) || 30);
+  const rows = await usageSummary(usageFiles(ctx.stateDir).db, days);
+  if (options.json) return void console.log(JSON.stringify(rows, null, 2));
+  if (!rows.length)
+    return say(
+      telemetryEnabled(ctx)
+        ? "No usage recorded yet."
+        : "Usage telemetry is off, so nothing is recorded. Turn it on with: workshop telemetry on",
+      "pending",
+    );
+  for (const r of rows)
+    console.log(
+      `${String(r.runs).padStart(5)}  ${r.command.padEnd(22)} ${r.failures ? `${r.failures} failed  ` : ""}avg ${r.avgMs} ms`,
+    );
+}
+
+/** The osquery config that exposes usage.db as the table `workshop_usage`, or undefined when there is none yet. */
+async function osqueryUsageConfig(ctx: Context): Promise<string | undefined> {
+  const files = usageFiles(ctx.stateDir);
+  if (!existsSync(files.db)) return undefined;
+  const file = join(ctx.stateDir, "osquery.conf");
+  const text = JSON.stringify(atcConfig(files.db), null, 2) + "\n";
+  if (!existsSync(file) || (await readFile(file, "utf8")) !== text)
+    await writeFile(file, text);
+  return file;
+}
+
 async function osq(
   ctx: Context,
   sql: string | undefined,
@@ -5865,12 +5957,22 @@ async function osq(
     throw new UsageError(
       "osqueryi is not installed. Run workshop doctor for the install command for this machine.",
     );
+  const usageConfig = await osqueryUsageConfig(ctx);
   const ask = (...args: string[]) => {
-    const r = Bun.spawnSync([osqueryi, ...args], {
-      env: ctx.env,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    const r = Bun.spawnSync(
+      [
+        osqueryi,
+        ...(usageConfig
+          ? ["--config_path", usageConfig, "--config_plugin", "filesystem"]
+          : []),
+        ...args,
+      ],
+      {
+        env: ctx.env,
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
     return {
       code: r.exitCode ?? 1,
       out: r.stdout.toString(),
@@ -9431,6 +9533,38 @@ export async function buildCli(
     );
 
   program
+    .command("usage")
+    .description(
+      "What you ran with workshop, from the local usage records: runs, failures and average time per command",
+    )
+    .option("--days <n>", "how far back to look (default 30)")
+    .option("--json", "print JSON")
+    .action((o: { days?: string; json?: boolean }) => usageReport(ctx, o));
+
+  const telemetry = program
+    .command("telemetry")
+    .description(
+      "Local usage records (command name, exit code, time; never arguments or paths); never sent anywhere",
+    );
+  telemetry
+    .command("status")
+    .description("Whether records are kept, and how many")
+    .option("--json", "print JSON")
+    .action((o: { json?: boolean }) => telemetryStatus(ctx, !!o.json));
+  telemetry
+    .command("on")
+    .description("Keep local usage records (the default)")
+    .action(() => telemetrySwitch(ctx, true));
+  telemetry
+    .command("off")
+    .description("Stop keeping usage records")
+    .action(() => telemetrySwitch(ctx, false));
+  telemetry
+    .command("clear")
+    .description("Delete every usage record")
+    .action(() => telemetryClear(ctx));
+
+  program
     .command("pins")
     .description(
       "List the pinned versions (Bun, Oh My Posh, mise, npm packages); --online says which have a newer release. Never edits a pin",
@@ -9773,6 +9907,32 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
+/** One local usage record for this run (see telemetryEnabled). Never throws. */
+async function recordCommandUsage(
+  argv: string[],
+  code: number,
+  startedAt: Date,
+): Promise<void> {
+  try {
+    const ctx = makeContext();
+    // `shell` runs at every shell start and is not a thing the person did.
+    if (argv[0] === "shell" || !telemetryEnabled(ctx)) return;
+    await recordUsage(usageFiles(ctx.stateDir), {
+      startedAt: startedAt.toISOString(),
+      command: commandNameOf(argv, commandNames),
+      exitCode: code,
+      durationMs: Date.now() - startedAt.getTime(),
+      version: cliVersion,
+      os: ctx.platform,
+      arch: process.arch,
+      shell: shellKind(ctx.env),
+      agent: detectedAgent(ctx.env),
+    });
+  } catch {
+    // Telemetry is best effort.
+  }
+}
+
 // No top-level await: the self-test and tools/gen.ts import this module.
 // Piped output is asynchronous on Windows: wait for both streams to drain before exiting, or it is lost.
 const drained = (stream: NodeJS.WriteStream): Promise<void> =>
@@ -9807,7 +9967,9 @@ function writeSynchronously(): void {
 }
 if (import.meta.main) {
   writeSynchronously();
+  const startedAt = new Date();
   void main(process.argv.slice(2)).then(async (code) => {
+    await recordCommandUsage(process.argv.slice(2), code, startedAt);
     await Promise.all([drained(process.stdout), drained(process.stderr)]);
     // Leave through the event loop so Windows can finish writing a large piped
     // output; the unref'd timer only forces the exit if something lingers.

@@ -444,6 +444,8 @@ the bootstrap and \`workshop git clone workshop\` put it in
       [`\`workshop doctor [--json]\``, "Check tools and print install commands for this distribution and package manager."],
       [`\`workshop context [--json]\``, "Where am I? OS, shell, tools, git state, profiles, sandbox, problems."],
       [`\`workshop commands [--json]\``, `Every command, what it does to the machine, and whether it takes \`--json\`.`],
+      [`\`workshop usage [--days N] [--json]\``, "What you ran: runs, failures and average time per command, from the local usage records."],
+      [`\`workshop telemetry status|on|off|clear\``, "Local usage records (command name, exit code, time; never arguments or paths), kept on this machine only. On by default; WORKSHOP_TELEMETRY=0 also turns them off."],
       [`\`workshop osq [SQL] [--tables] [--columns T] [--json]\``, "Ask osquery about this machine; bat colors the answer, fzf picks a table."],
       [`\`workshop signin [--json]\``, "Who is signed in (GitHub, Codex, Claude, ssh-agent) and the command to sign in."],
       [`\`workshop agent status\\|start\``, "Agent CLIs installed; start one on its own branch worktree."],

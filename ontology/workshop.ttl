@@ -69,7 +69,7 @@ ws:workshop a ws:Toolkit ;
     rdfs:comment "Shahid Shah's shell and creature comforts for all work at the CLI." ;
     ws:creator "Shahid Shah" ;
     ws:path "src/workshop.ts" ;
-    ws:version "0.12.13" ;
+    ws:version "0.13.0" ;
     ws:idempotent true ;
     ws:runtime ws:bun ;
     ws:upstream "shah/workshop@main" ;
@@ -204,6 +204,11 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-ux-fonts-install ;
     ws:hasCommand ws:cmd-signin ;
     ws:hasCommand ws:cmd-osq ;
+    ws:hasCommand ws:cmd-usage ;
+    ws:hasCommand ws:cmd-telemetry-status ;
+    ws:hasCommand ws:cmd-telemetry-on ;
+    ws:hasCommand ws:cmd-telemetry-off ;
+    ws:hasCommand ws:cmd-telemetry-clear ;
     ws:hasCommand ws:cmd-pins ;
     ws:hasCommand ws:cmd-mcp ;
     ws:hasCommand ws:cmd-agent-status ;
@@ -392,6 +397,26 @@ ws:cmd-osq a ws:Command ;
     ws:name "osq" ;
     ws:effect "emit" ;
     rdfs:comment "Ask osquery about this machine: run a query, or pick a table with fzf (previewing its columns); bat colors the answer. Needs osqueryi." .
+ws:cmd-usage a ws:Command ;
+    ws:name "usage" ;
+    ws:effect "query" ;
+    rdfs:comment "Per-command runs, failures and average time from the local usage records. --json for scripts." .
+ws:cmd-telemetry-status a ws:Command ;
+    ws:name "telemetry status" ;
+    ws:effect "query" ;
+    rdfs:comment "Whether local usage records are kept, and how many. Nothing leaves the machine." .
+ws:cmd-telemetry-on a ws:Command ;
+    ws:name "telemetry on" ;
+    ws:effect "change" ;
+    rdfs:comment "Keep local usage records (the default)." .
+ws:cmd-telemetry-off a ws:Command ;
+    ws:name "telemetry off" ;
+    ws:effect "change" ;
+    rdfs:comment "Stop keeping usage records." .
+ws:cmd-telemetry-clear a ws:Command ;
+    ws:name "telemetry clear" ;
+    ws:effect "change" ;
+    rdfs:comment "Delete every usage record." .
 ws:cmd-pins a ws:Command ;
     ws:name "pins" ;
     ws:effect "query" ;

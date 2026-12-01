@@ -558,6 +558,14 @@ run changes nothing.
 - **FR-108**: On Windows, `workshop doctor` MUST warn when PowerShell's execution policy is
   Restricted or AllSigned and print the `Set-ExecutionPolicy` command for the current
   user. workshop MUST NOT change the policy itself.
+- **FR-109**: workshop MUST keep a local usage record per command run (on by default; `workshop
+  telemetry off` or WORKSHOP_TELEMETRY=0 turns it off): the command name from a fixed list, exit
+  code, duration, version, OS, architecture, shell kind and whether an agent drove it. It MUST
+  NOT record arguments, paths, host, repository or user names, MUST NOT send anything over the
+  network, and MUST NOT make a command fail or slow down when recording fails. Records live in a
+  SQLite file and an OTLP/JSON-lines file under the state folder, and osquery reads the SQLite
+  file as the table `workshop_usage` through `workshop osq`. The pure parts MUST live in
+  `src/lib/telemetry.ts`.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

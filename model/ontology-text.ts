@@ -78,6 +78,13 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   mcp: "Serve every read-only command (query, no required arguments) as MCP tools over stdio for agents. Each tool takes no arguments, so a client cannot steer what runs.",
   signin:
     "Who is signed in (GitHub, Codex, Claude, ssh-agent) and the command to sign in. Never sees a secret.",
+  usage:
+    "Per-command runs, failures and average time from the local usage records. --json for scripts.",
+  "telemetry status":
+    "Whether local usage records are kept, and how many. Nothing leaves the machine.",
+  "telemetry on": "Keep local usage records (the default).",
+  "telemetry off": "Stop keeping usage records.",
+  "telemetry clear": "Delete every usage record.",
   osq: "Ask osquery about this machine: run a query, or pick a table with fzf (previewing its columns); bat colors the answer. Needs osqueryi.",
   "agent status":
     "Which agent CLIs are installed and whether one is driving this shell.",
