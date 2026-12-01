@@ -2314,7 +2314,9 @@ export async function pwshPromptConflict(
   if (!detectedShells(ctx).includes("pwsh") || forcedShells(ctx))
     return undefined;
   // CurrentUserAllHosts (workshop's) loads first; CurrentUserCurrentHost loads after it.
-  const later = capture(
+  // Ask pwsh for it, and also look for the standard file name beside workshop's profile.
+  const workshops = pwshProfile(ctx);
+  const asked = capture(
     [
       "pwsh",
       "-NoProfile",
@@ -2324,10 +2326,18 @@ export async function pwshPromptConflict(
     ],
     { env: cleanEnv(ctx.env) },
   );
-  if (!later || later === pwshProfile(ctx)) return undefined;
-  const text = await readText(later);
-  const line = text === undefined ? undefined : promptInitLine(text);
-  return line === undefined ? undefined : { file: later, line };
+  const candidates = [
+    ...new Set([
+      ...(asked ? [asked] : []),
+      join(dirname(workshops), "Microsoft.PowerShell_profile.ps1"),
+    ]),
+  ].filter((file) => file !== workshops);
+  for (const file of candidates) {
+    const text = await readText(file);
+    const line = text === undefined ? undefined : promptInitLine(text);
+    if (line !== undefined) return { file, line };
+  }
+  return undefined;
 }
 
 function rcFile(ctx: Context, shell: Shell): string {
