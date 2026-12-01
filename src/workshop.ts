@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.5";
+export const cliVersion = "0.19.9";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -2502,6 +2502,16 @@ function themeSource(): string {
   return join(import.meta.dir, "workshop.omp.json");
 }
 
+/** The Windows .cmd launcher. Its last command ends in `& exit /b`: cmd reads a batch file while running it, and `apply` rewrites this file mid-run. */
+export function windowsLauncher(paths: {
+  miseBinary: string;
+  miseShims: string;
+  installedScript: string;
+}): string {
+  const ctx = paths;
+  return `@echo off\r\nrem Managed by workshop. \`workshop apply\` rewrites this file.\r\nrem mise's shims are small programs that call mise.exe, so its folder must be on PATH.\r\nset "PATH=${dirname(ctx.miseBinary)};%PATH%"\r\nset "WORKSHOP_BUN=${join(ctx.miseShims, "bun.exe")}"\r\nif exist "%WORKSHOP_BUN%" goto run\r\nwhere bun >nul 2>nul && (set "WORKSHOP_BUN=bun" & goto run)\r\nif exist "${ctx.miseBinary}" ("${ctx.miseBinary}" exec bun@latest -- bun --no-env-file "${ctx.installedScript}" %* & exit /b)\r\necho workshop: Bun was not found. Install mise ^(https://mise.jdx.dev^), then run: mise use -g bun 1>&2\r\nexit /b 127\r\n:run\r\nrem One line, then exit: cmd reads a batch file as it runs it, and apply rewrites this file while it runs, so nothing may follow the last command.\r\n"%WORKSHOP_BUN%" --no-env-file "${ctx.installedScript}" %* & exit /b\r\n`;
+}
+
 function wrapperScripts(
   ctx: Context,
 ): Array<{ path: string; content: string }> {
@@ -2530,7 +2540,11 @@ function wrapperScripts(
     { path: ctx.aliasWrapper, content: posix },
   ];
   if (isWindows) {
-    const cmd = `@echo off\r\nrem Managed by workshop. \`workshop apply\` rewrites this file.\r\nrem mise's shims are small programs that call mise.exe, so its folder must be on PATH.\r\nset "PATH=${dirname(ctx.miseBinary)};%PATH%"\r\nset "WORKSHOP_BUN=${join(ctx.miseShims, "bun.exe")}"\r\nif exist "%WORKSHOP_BUN%" goto run\r\nwhere bun >nul 2>nul && (set "WORKSHOP_BUN=bun" & goto run)\r\nif exist "${ctx.miseBinary}" ("${ctx.miseBinary}" exec bun@latest -- bun --no-env-file "${ctx.installedScript}" %* & exit /b %errorlevel%)\r\necho workshop: Bun was not found. Install mise ^(https://mise.jdx.dev^), then run: mise use -g bun 1>&2\r\nexit /b 127\r\n:run\r\n"%WORKSHOP_BUN%" --no-env-file "${ctx.installedScript}" %*\r\n`;
+    const cmd = windowsLauncher({
+      miseBinary: ctx.miseBinary,
+      miseShims: ctx.miseShims,
+      installedScript: ctx.installedScript,
+    });
     scripts.push(
       { path: ctx.windowsWrapper, content: cmd },
       { path: ctx.windowsAliasWrapper, content: cmd },
