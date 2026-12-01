@@ -2803,6 +2803,35 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
             !existsSync(fragment),
           preview.out + preview.err,
         );
+        // Hosts from ~/.ssh/config: the alias is the command, and an address found some other way wins.
+        await mkdir(join(sshHome, ".ssh"), { recursive: true });
+        const sshConfig = join(sshHome, ".ssh", "config");
+        const hadConfig = existsSync(sshConfig);
+        if (!hadConfig) {
+          await writeFile(
+            sshConfig,
+            `Host lab\n  HostName 127.0.0.1\n  Port ${port}\n`,
+          );
+          const viaConfig = cli(
+            ["ssh", "discover", "--json", "--ports", "1"],
+            undefined,
+            se,
+          );
+          check(
+            "ssh discover reads hosts from ~/.ssh/config and runs ssh <alias>",
+            viaConfig.out.includes('"commandline": "ssh lab"') &&
+              viaConfig.out.includes('"source": "ssh config"'),
+            viaConfig.out + viaConfig.err,
+          );
+          const both = cli([...discoverArgs, "--json"], undefined, se);
+          check(
+            "an address already found suppresses its ssh config duplicate",
+            !both.out.includes("ssh lab") &&
+              both.out.split(`"port": ${port}`).length === 2,
+            both.out + both.err,
+          );
+          await rm(sshConfig);
+        }
         const add1 = cli(
           [...discoverArgs, "--add", "--out", fragment],
           undefined,

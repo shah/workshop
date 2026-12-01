@@ -587,6 +587,12 @@ run changes nothing.
 - **FR-115**: In interactive sessions only, PowerShell MUST print a one-line hint when a Unix command is
   mistyped and absent, and bash and zsh MUST print one when a Windows command is. A hint MUST never run
   anything, and MUST chain to any handler already installed.
+- **FR-120**: `workshop ssh discover` MUST also read hosts from `~/.ssh/config` (the profile runs `ssh <alias>`;
+  an address found another way wins), try this network's gateways and DHCP servers (kept only if they answer
+  SSH), and browse `_ssh._tcp` over multicast DNS. Each profile MUST carry a `comment` with its summary,
+  address and port, source and banner. On any UniFi failure it MUST write a trace under
+  `$XDG_STATE_HOME/workshop/logs/` and print its path; the key appears there only as its length and an
+  8-hex SHA-256 prefix, and a 401 everywhere while the console page answers MUST be reported as a cloud key.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

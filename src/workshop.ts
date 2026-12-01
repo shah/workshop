@@ -130,6 +130,12 @@ import {
 import {
   buildFragment,
   expandCidr,
+  formatTrace,
+  mdnsQuery,
+  parseGateways,
+  parseMdns,
+  parseSshConfigHosts,
+  type TraceEntry,
   octets,
   parseBanner,
   parseNeighbors,
@@ -154,7 +160,8 @@ type SameUnion<A, B> = [A] extends [B]
   : never;
 true satisfies SameUnion<Manager, PackageManager>;
 import { connect } from "node:net";
-import { reverse } from "node:dns/promises";
+import { lookup, reverse } from "node:dns/promises";
+import { createSocket } from "node:dgram";
 import {
   basename,
   delimiter,
@@ -303,7 +310,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.5";
+export const cliVersion = "0.19.10";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -7995,6 +8002,9 @@ type Seed = {
   kind: DeviceKind;
   model: string;
   source: HostSource;
+  /** A port to try first (from ~/.ssh/config or mDNS). */
+  port?: number;
+  commandline?: string;
 };
 
 function isPrivateIpv4(host: string): boolean {
@@ -8078,6 +8088,83 @@ async function unifiSeeds(
   ctx: Context,
   unifi: NonNullable<SshDiscover["unifi"]>,
 ): Promise<Map<string, Seed>> {
+  const entries: TraceEntry[] = [];
+  try {
+    return await unifiSeedsTraced(ctx, unifi, entries);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const key = ctx.env[unifi.keyEnv ?? "WORKSHOP_UNIFI_KEY"] ?? "";
+    // A refused or unreachable console gets a trace; a missing key or URL never reached it.
+    if (key === "" || !entries.length) throw error;
+    const base = `${new URL(unifi.url).origin}`;
+    const api = "/proxy/network/integration/v1";
+    await unifiProbe(entries, base, "console page", "/", undefined);
+    await unifiProbe(
+      entries,
+      base,
+      "info without key",
+      `${api}/info`,
+      undefined,
+    );
+    await unifiProbe(entries, base, "info with key", `${api}/info`, key);
+    await unifiProbe(entries, base, "sites with key", `${api}/sites`, key);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const file = join(ctx.stateDir, "logs", `unifi-${stamp}.log`);
+    await mkdir(dirname(file), { recursive: true });
+    await writeAtomic(file, formatTrace(base, key, entries), 0o600);
+    throw new UsageError(
+      `${message} A trace was written to ${tilde(ctx, file)}.`,
+    );
+  }
+}
+
+/** One traced request; never throws, so a failure is data for the trace. */
+async function unifiProbe(
+  entries: TraceEntry[],
+  base: string,
+  label: string,
+  path: string,
+  key: string | undefined,
+): Promise<TraceEntry> {
+  const url = `${base}${path}`;
+  const entry: TraceEntry = {
+    label,
+    url,
+    withKey: key !== undefined,
+    ms: 0,
+    headers: {},
+    body: "",
+  };
+  const started = Date.now();
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        ...(key === undefined ? {} : { "X-API-KEY": key }),
+      },
+      tls: { rejectUnauthorized: false },
+      signal: AbortSignal.timeout(10_000),
+    });
+    entry.status = response.status;
+    response.headers.forEach((value, name) => {
+      entry.headers[name] = value;
+    });
+    entry.body = await response.text();
+  } catch (error) {
+    entry.error = error instanceof Error ? error.message : String(error);
+  }
+  entry.ms = Date.now() - started;
+  entries.push(entry);
+  return entry;
+}
+
+async function unifiSeedsTraced(
+  ctx: Context,
+  unifi: NonNullable<SshDiscover["unifi"]>,
+  entries: TraceEntry[],
+): Promise<Map<string, Seed>> {
   const url = new URL(unifi.url);
   if (!isPrivateIpv4(url.hostname))
     throw new UsageError(
@@ -8090,19 +8177,24 @@ async function unifiSeeds(
       `Set ${variable} (the UniFi local API key; keep it in SOPS with workshop config set-secret ${variable}).`,
     );
   const get = async (path: string): Promise<unknown> => {
-    const response = await fetch(
-      `${url.origin}/proxy/network/integration/v1${path}`,
-      {
-        headers: { "X-API-KEY": key, Accept: "application/json" },
-        tls: { rejectUnauthorized: false },
-        signal: AbortSignal.timeout(10_000),
-      },
+    const entry = await unifiProbe(
+      entries,
+      url.origin,
+      `GET ${path}`,
+      `/proxy/network/integration/v1${path}`,
+      key,
     );
-    if (!response.ok)
+    if (entry.error !== undefined)
+      throw new UsageError(`UniFi could not be reached: ${entry.error}.`);
+    if (entry.status === undefined || entry.status >= 400)
       throw new UsageError(
-        `UniFi answered ${response.status} for ${path}. Use a local key from Network > Settings > Control Plane > Integrations.`,
+        `UniFi answered ${entry.status ?? "nothing"} for ${path}. Use a local key from Network > Settings > Control Plane > Integrations.`,
       );
-    return response.json();
+    try {
+      return JSON.parse(entry.body);
+    } catch {
+      throw new UsageError(`UniFi's answer for ${path} was not JSON.`);
+    }
   };
   const sites = parseSites(await get("/sites"));
   const site = unifi.site
@@ -8154,6 +8246,81 @@ function parseSites(body: unknown): Array<{ id: string; name: string }> {
   return out;
 }
 
+/** The router and DHCP server addresses of this machine's network, from the system's own tools. */
+function gatewayText(ctx: Context): string {
+  const command =
+    ctx.platform === "windows"
+      ? ["ipconfig", "/all"]
+      : ctx.platform === "macos"
+        ? ["route", "-n", "get", "default"]
+        : ["ip", "route", "show", "default"];
+  if (!Bun.which(command[0] ?? "")) return "";
+  const r = Bun.spawnSync(command, {
+    env: cleanEnv(ctx.env),
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  return r.exitCode === 0 ? r.stdout.toString() : "";
+}
+
+/** Ask the LAN for `_ssh._tcp` services over multicast DNS and listen for a moment. */
+function mdnsBrowse(waitMs: number): Promise<Uint8Array[]> {
+  return new Promise((done) => {
+    const packets: Uint8Array[] = [];
+    let socket: ReturnType<typeof createSocket>;
+    try {
+      socket = createSocket({ type: "udp4", reuseAddr: true });
+    } catch {
+      return done(packets);
+    }
+    const finish = () => {
+      try {
+        socket.close();
+      } catch {
+        // Already closed.
+      }
+      done(packets);
+    };
+    socket.on("error", finish);
+    socket.on("message", (message) => packets.push(new Uint8Array(message)));
+    socket.bind(0, () => {
+      socket.send(mdnsQuery(), 5353, "224.0.0.251", (error) => {
+        if (error) finish();
+      });
+      setTimeout(finish, waitMs);
+    });
+  });
+}
+
+/** `Host` entries of ~/.ssh/config as candidates: the alias is the profile's command, the address a name or IPv4. */
+async function sshConfigSeeds(ctx: Context): Promise<Array<[string, Seed]>> {
+  const text = (await readText(join(sshDir(ctx), "config"))) ?? "";
+  const out: Array<[string, Seed]> = [];
+  for (const host of parseSshConfigHosts(text)) {
+    let address = host.hostName;
+    if (octets(address) === undefined) {
+      try {
+        address = (await lookup(address, { family: 4 })).address;
+      } catch {
+        continue;
+      }
+    }
+    out.push([
+      address,
+      {
+        name: host.alias,
+        kind: "server",
+        model: "",
+        source: "ssh config",
+        port: host.port,
+        commandline: `ssh ${host.alias}`,
+      },
+    ]);
+  }
+  return out;
+}
+
 async function discoverHosts(
   ctx: Context,
   settings: SshDiscover,
@@ -8179,15 +8346,37 @@ async function discoverHosts(
     if (!block.ok) throw new UsageError(block.reason);
     for (const address of block.addresses) known(address, "subnet");
   }
+  // The router itself: each gateway or DHCP server of this machine's network; kept only if it answers SSH.
+  for (const address of parseGateways(gatewayText(ctx)))
+    if (!seeds.has(address))
+      seeds.set(address, {
+        name: "",
+        kind: "gateway",
+        model: "",
+        source: "gateway",
+      });
+  for (const service of parseMdns(await mdnsBrowse(1500)))
+    if (isPrivateIpv4(service.address) && !seeds.has(service.address))
+      seeds.set(service.address, {
+        name: service.instance.split(".")[0] ?? "",
+        kind: "server",
+        model: "",
+        source: "mdns",
+        port: service.port,
+      });
   if (settings.unifi)
     for (const [address, seed] of await unifiSeeds(ctx, settings.unifi))
       seeds.set(address, seed);
+  // Last, so an address found some other way suppresses its duplicate here.
+  for (const [address, seed] of await sshConfigSeeds(ctx))
+    if (!seeds.has(address)) seeds.set(address, seed);
   const ignored = new Set((settings.ignore ?? []).map((x) => x.toLowerCase()));
   const addresses = sortAddresses([...seeds.keys()]).filter(
     (a) => !ignored.has(a),
   );
   const probed = await poolMap(addresses, 64, async (address) => {
-    for (const port of ports) {
+    const first = seeds.get(address)?.port;
+    for (const port of first === undefined ? ports : [first, ...ports]) {
       const line = await readBanner(address, port, 1200);
       const banner = line === undefined ? undefined : parseBanner(line);
       if (banner) return { address, port, banner };
@@ -8206,7 +8395,10 @@ async function discoverHosts(
       seed?.source === "unifi" && seed.name !== ""
         ? (shortName(seed.name) ?? seed.name)
         : undefined;
-    const name = rdns ?? unifiName ?? p.address;
+    const named2 = seed?.source === "ssh config" ? seed.name : undefined;
+    const mdnsName =
+      seed?.source === "mdns" && seed.name !== "" ? seed.name : undefined;
+    const name = named2 ?? rdns ?? unifiName ?? mdnsName ?? p.address;
     if (ignored.has(name.toLowerCase())) continue;
     found.push({
       name,
@@ -8216,6 +8408,7 @@ async function discoverHosts(
       kind: seed?.kind ?? "server",
       model: seed?.model ?? "",
       source: seed?.source ?? "neighbor",
+      ...(seed?.commandline !== undefined && { commandline: seed.commandline }),
     });
   }
   return found;

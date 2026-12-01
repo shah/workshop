@@ -28,7 +28,15 @@ export const deviceKinds = [
 export type DeviceKind = (typeof deviceKinds)[number];
 
 /** How a candidate address was found. */
-export const hostSources = ["neighbor", "subnet", "unifi", "config"] as const;
+export const hostSources = [
+  "neighbor",
+  "subnet",
+  "unifi",
+  "config",
+  "ssh config",
+  "gateway",
+  "mdns",
+] as const;
 export type HostSource = (typeof hostSources)[number];
 
 export type Banner = {
@@ -46,6 +54,8 @@ export type FoundHost = {
   kind: DeviceKind;
   model: string;
   source: HostSource;
+  /** What the profile runs instead of `ssh <address>`, such as `ssh <alias>` for a host in ~/.ssh/config. */
+  commandline?: string;
 };
 
 /** `SSH-2.0-OpenSSH_9.2p1 Debian-2` reads as software and comment; anything else is not an SSH server. */
@@ -342,6 +352,8 @@ export type TerminalProfile = {
   icon: string;
   colorScheme: string;
   tabTitle: string;
+  /** Windows Terminal ignores keys it does not know; this one is for a person reading the fragment. */
+  comment: string;
   font?: { face: string };
 };
 
@@ -375,10 +387,11 @@ export function profileFor(
   const profile: TerminalProfile = {
     guid: guidFor(host.name),
     name: `ssh ${host.name}`,
-    commandline: `ssh${port} ${target}`,
+    commandline: host.commandline ?? `ssh${port} ${target}`,
     icon: iconFor(host),
     colorScheme: roleSchemes[roleOf(host)],
     tabTitle: host.name,
+    comment: `${summary(host)}; ${host.address}:${host.port}; found via ${host.source}; ${host.banner.software}${host.banner.comment === "" ? "" : ` ${host.banner.comment}`}`,
   };
   if (options.font !== undefined && options.font !== "")
     profile.font = { face: options.font };
@@ -424,4 +437,226 @@ export function paletteFragment(): string {
       2,
     ) + "\n"
   );
+}
+
+// ---------------------------------------------------------------------------
+// Hosts from ~/.ssh/config, the router, mDNS and the UniFi failure trace
+// ---------------------------------------------------------------------------
+
+export type ConfigHost = { alias: string; hostName: string; port: number };
+
+/** The `Host` entries of an ssh config with a plain alias (no wildcards), with their HostName and Port. */
+export function parseSshConfigHosts(text: string): ConfigHost[] {
+  const out: ConfigHost[] = [];
+  let current: { alias: string; hostName: string; port: number } | undefined;
+  const flush = () => {
+    if (current) out.push(current);
+    current = undefined;
+  };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "" || line.startsWith("#")) continue;
+    const match = /^(\S+?)(?:\s*=\s*|\s+)(.+)$/.exec(line);
+    const key = match?.[1]?.toLowerCase();
+    const value = match?.[2]?.trim();
+    if (key === undefined || value === undefined) continue;
+    if (key === "host") {
+      flush();
+      const alias = value
+        .split(/\s+/)
+        .find((a) => a !== "" && !/[*?!]/.test(a));
+      if (alias !== undefined) current = { alias, hostName: alias, port: 22 };
+    } else if (key === "match") {
+      flush();
+    } else if (current && key === "hostname") {
+      current.hostName = value.replace(/^"|"$/g, "");
+    } else if (current && key === "port" && /^\d+$/.test(value)) {
+      current.port = Number(value);
+    }
+  }
+  flush();
+  return out;
+}
+
+/** Gateway and DHCP server addresses from `ip route`, `ipconfig` or `route -n get default`. */
+export function parseGateways(text: string): string[] {
+  const found = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const m =
+      /(?:default via|gateway:|Default Gateway[ .]*:|DHCP Server[ .]*:)\s*(\d{1,3}(?:\.\d{1,3}){3})/i.exec(
+        line,
+      );
+    const address = m?.[1];
+    if (address !== undefined && isIpv4(address)) found.add(address);
+  }
+  return [...found];
+}
+
+const mdnsService = "_ssh._tcp.local";
+
+/** A multicast DNS question for every SSH server (`_ssh._tcp.local`, type PTR). */
+export function mdnsQuery(): Uint8Array {
+  const labels = mdnsService.split(".");
+  const bytes: number[] = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+  for (const label of labels) {
+    bytes.push(label.length);
+    for (const c of label) bytes.push(c.charCodeAt(0));
+  }
+  bytes.push(0, 0, 12, 0, 1);
+  return Uint8Array.from(bytes);
+}
+
+export type MdnsService = {
+  instance: string;
+  host: string;
+  port: number;
+  address: string;
+};
+
+function readName(
+  view: DataView,
+  start: number,
+): { name: string; end: number } {
+  const labels: string[] = [];
+  let at = start;
+  let end = -1;
+  for (let hops = 0; hops < 64 && at < view.byteLength; hops++) {
+    const length = view.getUint8(at);
+    if (length === 0) {
+      at += 1;
+      break;
+    }
+    if ((length & 0xc0) === 0xc0) {
+      if (end < 0) end = at + 2;
+      at = ((length & 0x3f) << 8) | view.getUint8(at + 1);
+      continue;
+    }
+    labels.push(
+      String.fromCharCode(
+        ...new Uint8Array(view.buffer, view.byteOffset + at + 1, length),
+      ),
+    );
+    at += 1 + length;
+  }
+  return { name: labels.join("."), end: end < 0 ? at : end };
+}
+
+/** SSH services from multicast DNS answers: PTR names an instance, SRV its host and port, A the address. */
+export function parseMdns(packets: readonly Uint8Array[]): MdnsService[] {
+  const instances = new Set<string>();
+  const srv = new Map<string, { host: string; port: number }>();
+  const addresses = new Map<string, string>();
+  for (const packet of packets) {
+    try {
+      const view = new DataView(
+        packet.buffer,
+        packet.byteOffset,
+        packet.byteLength,
+      );
+      const questions = view.getUint16(4);
+      const records =
+        view.getUint16(6) + view.getUint16(8) + view.getUint16(10);
+      let at = 12;
+      for (let i = 0; i < questions; i++) at = readName(view, at).end + 4;
+      for (let i = 0; i < records; i++) {
+        const owner = readName(view, at);
+        at = owner.end;
+        const type = view.getUint16(at);
+        const length = view.getUint16(at + 8);
+        const data = at + 10;
+        at = data + length;
+        if (type === 12 && owner.name.toLowerCase() === mdnsService)
+          instances.add(readName(view, data).name);
+        else if (type === 33)
+          srv.set(owner.name, {
+            port: view.getUint16(data + 4),
+            host: readName(view, data + 6).name,
+          });
+        else if (type === 1 && length === 4)
+          addresses.set(
+            owner.name.toLowerCase(),
+            [0, 1, 2, 3].map((n) => view.getUint8(data + n)).join("."),
+          );
+      }
+    } catch {
+      // A damaged packet is skipped; the rest still count.
+    }
+  }
+  const out: MdnsService[] = [];
+  for (const instance of instances) {
+    const target = srv.get(instance);
+    const address = target && addresses.get(target.host.toLowerCase());
+    if (target && address)
+      out.push({ instance, host: target.host, port: target.port, address });
+  }
+  return out;
+}
+
+/** A key shown only as its length and the first 8 hex digits of its SHA-256, enough to compare two keys. */
+export function keyFingerprint(key: string): string {
+  return `${key.length} characters, sha256 ${createHash("sha256").update(key).digest("hex").slice(0, 8)}`;
+}
+
+/** The text with every occurrence of the key replaced. */
+export function redactKey(text: string, key: string): string {
+  return key === "" ? text : text.split(key).join("[key redacted]");
+}
+
+export type TraceEntry = {
+  label: string;
+  url: string;
+  /** Whether the request carried the key. */
+  withKey: boolean;
+  status?: number;
+  ms: number;
+  headers: Record<string, string>;
+  body: string;
+  error?: string;
+};
+
+/** The failure log for a UniFi call: every request and answer, with the key redacted and bodies cut at 1500 characters. */
+export function formatTrace(
+  baseUrl: string,
+  key: string,
+  entries: readonly TraceEntry[],
+): string {
+  const lines = [
+    `workshop UniFi trace`,
+    `base url: ${baseUrl}`,
+    `key: ${keyFingerprint(key)}`,
+    "",
+  ];
+  for (const e of entries) {
+    lines.push(
+      `== ${e.label}`,
+      `request: GET ${e.url}${e.withKey ? " (X-API-KEY: [redacted])" : " (no key)"}`,
+      e.error !== undefined
+        ? `error after ${e.ms} ms: ${redactKey(e.error, key)}`
+        : `response: ${e.status ?? "?"} in ${e.ms} ms`,
+    );
+    for (const [name, value] of Object.entries(e.headers))
+      lines.push(`  ${name}: ${redactKey(value, key)}`);
+    const body = redactKey(e.body, key);
+    lines.push(
+      `body: ${body.length > 1500 ? `${body.slice(0, 1500)} [cut, ${body.length} characters]` : body}`,
+      "",
+    );
+  }
+  const hint = cloudKeyHint(entries);
+  if (hint !== undefined) lines.push(hint, "");
+  return lines.join("\n");
+}
+
+/** When every keyed call is refused (401) yet the console's own page answers, the key is a cloud (Site Manager) key. */
+export function cloudKeyHint(
+  entries: readonly TraceEntry[],
+): string | undefined {
+  const keyed = entries.filter((e) => e.withKey && e.status !== undefined);
+  const rootAnswers = entries.some(
+    (e) =>
+      e.label === "console page" && e.status !== undefined && e.status < 400,
+  );
+  return keyed.length > 0 && keyed.every((e) => e.status === 401) && rootAnswers
+    ? "Every request with the key got 401 while the console answers: this is probably a cloud (Site Manager) key. Make a local key in Network > Settings > Control Plane > Integrations."
+    : undefined;
 }
