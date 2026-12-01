@@ -170,3 +170,140 @@ test("the palette fragment has only actions that type a workshop command", () =>
     expect(a.command.input).toEndWith("\r");
   }
 });
+
+import {
+  cloudKeyHint,
+  formatTrace,
+  keyFingerprint,
+  mdnsQuery,
+  parseGateways,
+  parseMdns,
+  parseSshConfigHosts,
+} from "./termfrag.ts";
+
+describe("hosts from ssh config", () => {
+  test("reads plain aliases with HostName and Port, skips wildcards", () => {
+    const text = [
+      "Host *",
+      "  ServerAliveInterval 30",
+      "Host nas backup",
+      "  HostName 192.0.2.10",
+      "  Port 2222",
+      "Host=lab",
+      "  HostName lab.example.invalid",
+      "Match host x",
+      "  User nobody",
+    ].join("\n");
+    expect(parseSshConfigHosts(text)).toEqual([
+      { alias: "nas", hostName: "192.0.2.10", port: 2222 },
+      { alias: "lab", hostName: "lab.example.invalid", port: 22 },
+    ]);
+  });
+});
+
+describe("gateways", () => {
+  test("ip route, ipconfig and route get", () => {
+    expect(parseGateways("default via 192.0.2.1 dev eth0 proto dhcp")).toEqual([
+      "192.0.2.1",
+    ]);
+    expect(
+      parseGateways(
+        "   Default Gateway . . . . . . . . . : 192.0.2.1\r\n   DHCP Server . . . . . . . . . . . : 192.0.2.2",
+      ),
+    ).toEqual(["192.0.2.1", "192.0.2.2"]);
+    expect(parseGateways("   gateway: 198.51.100.1")).toEqual(["198.51.100.1"]);
+    expect(parseGateways("nothing here")).toEqual([]);
+  });
+});
+
+function dnsName(name: string): number[] {
+  return [
+    ...name
+      .split(".")
+      .flatMap((l) => [l.length, ...[...l].map((c) => c.charCodeAt(0))]),
+    0,
+  ];
+}
+function record(name: string, type: number, data: number[]): number[] {
+  return [
+    ...dnsName(name),
+    0,
+    type,
+    0,
+    1,
+    0,
+    0,
+    0,
+    120,
+    data.length >> 8,
+    data.length & 255,
+    ...data,
+  ];
+}
+
+describe("mDNS", () => {
+  test("the query asks for _ssh._tcp.local PTR", () => {
+    const q = mdnsQuery();
+    expect(q.length).toBe(12 + dnsName("_ssh._tcp.local").length + 4);
+    expect(q[5]).toBe(1);
+  });
+  test("an answer with PTR, SRV and A names one service", () => {
+    const instance = "box._ssh._tcp.local";
+    const packet = Uint8Array.from([
+      0,
+      0,
+      0x84,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      2,
+      ...record("_ssh._tcp.local", 12, dnsName(instance)),
+      ...record(instance, 33, [0, 0, 0, 0, 0, 22, ...dnsName("box.local")]),
+      ...record("box.local", 1, [192, 0, 2, 7]),
+    ]);
+    expect(parseMdns([packet, Uint8Array.from([1, 2, 3])])).toEqual([
+      { instance, host: "box.local", port: 22, address: "192.0.2.7" },
+    ]);
+  });
+});
+
+describe("UniFi failure trace", () => {
+  const key = "super-secret-key-value";
+  const entries = [
+    {
+      label: "console page",
+      url: "https://192.0.2.1/",
+      withKey: false,
+      status: 200,
+      ms: 12,
+      headers: {},
+      body: "<html>",
+    },
+    {
+      label: "info with key",
+      url: "https://192.0.2.1/proxy/network/integration/v1/info",
+      withKey: true,
+      status: 401,
+      ms: 30,
+      headers: { "x-echo": key },
+      body: `denied ${key} ${"x".repeat(2000)}`,
+    },
+  ];
+  test("the key never appears, only its length and hash prefix", () => {
+    const text = formatTrace("https://192.0.2.1", key, entries);
+    expect(text).not.toContain(key);
+    expect(text).toContain(keyFingerprint(key));
+    expect(text).toContain("[key redacted]");
+    expect(text).toContain("[cut,");
+    expect(keyFingerprint(key)).toMatch(/^22 characters, sha256 [0-9a-f]{8}$/);
+  });
+  test("401 everywhere while the console answers means a cloud key", () => {
+    expect(cloudKeyHint(entries)).toContain("cloud (Site Manager) key");
+    expect(cloudKeyHint(entries.slice(0, 1))).toBeUndefined();
+  });
+});
