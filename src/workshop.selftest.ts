@@ -3213,6 +3213,7 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       "git add still rejects . and .. as names",
       cli(["git", "add", "--no-clone", "--name", "..", "example/x"]).code !== 0,
     );
+    cli(["git", "remove", ".github"]);
     const expected = join(home, "workspaces", "local", "fixture");
     check(
       "git path follows $WORKSPACES_HOME/local/<name>",
