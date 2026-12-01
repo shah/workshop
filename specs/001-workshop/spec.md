@@ -570,6 +570,9 @@ run changes nothing.
   (check my setup, apply, update, add a repository, see what I ran lately, show every command),
   run the choice, and print the real command afterwards. It MUST NOT appear when an agent drives
   the shell or when input or output is not a terminal.
+- **FR-111**: On Windows, `workshop apply` MUST write one Windows Terminal fragment holding
+  command-palette actions (Ctrl+Shift+P) that type workshop's common commands, idempotently,
+  and MUST NOT edit `settings.json`. The pure parts MUST live in `src/lib/termfrag.ts`.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

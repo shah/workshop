@@ -156,3 +156,17 @@ describe("fragment", () => {
     expect(text.endsWith("}\n")).toBe(true);
   });
 });
+
+import { paletteActions, paletteFragment } from "./termfrag";
+
+test("the palette fragment has only actions that type a workshop command", () => {
+  const parsed = JSON.parse(paletteFragment());
+  expect(Object.keys(parsed)).toEqual(["actions"]);
+  expect(parsed.actions).toHaveLength(paletteActions.length);
+  for (const a of parsed.actions) {
+    expect(a.name).toStartWith("Workshop: ");
+    expect(a.command.action).toBe("sendInput");
+    expect(a.command.input).toStartWith("workshop ");
+    expect(a.command.input).toEndWith("\r");
+  }
+});

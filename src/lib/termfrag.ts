@@ -395,3 +395,33 @@ export function buildFragment(
     .sort((a, b) => a.name.localeCompare(b.name));
   return `${JSON.stringify({ profiles }, null, 2)}\n`;
 }
+
+/** The workshop tasks shown in Windows Terminal's command palette (Ctrl+Shift+P): each types the real command for you. */
+export const paletteActions: ReadonlyArray<{ name: string; command: string }> =
+  [
+    { name: "Workshop: check my setup", command: "workshop doctor" },
+    { name: "Workshop: apply my settings", command: "workshop apply" },
+    {
+      name: "Workshop: update workshop and its tools",
+      command: "workshop update",
+    },
+    { name: "Workshop: add a repository", command: "workshop git browse" },
+    { name: "Workshop: what I ran lately", command: "workshop usage" },
+    { name: "Workshop: show every command", command: "workshop --help" },
+  ];
+
+/** A Windows Terminal fragment holding only command-palette actions; settings.json stays untouched. */
+export function paletteFragment(): string {
+  return (
+    JSON.stringify(
+      {
+        actions: paletteActions.map((a) => ({
+          command: { action: "sendInput", input: `${a.command}\r` },
+          name: a.name,
+        })),
+      },
+      null,
+      2,
+    ) + "\n"
+  );
+}

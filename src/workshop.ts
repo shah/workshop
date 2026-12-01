@@ -131,6 +131,7 @@ import {
   type DeviceKind,
   type FoundHost,
   type HostSource,
+  paletteFragment,
 } from "./lib/termfrag.ts";
 
 export { upsertBlock };
@@ -293,7 +294,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.14.0";
+export const cliVersion = "0.14.1";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -2610,6 +2611,18 @@ export async function plan(
         theme,
         0o644,
         "Oh My Posh theme",
+      )),
+    );
+  // Windows Terminal: Ctrl+Shift+P lists workshop's common tasks, each typing the real command.
+  const paletteFile = paletteFragmentFile(ctx);
+  if (paletteFile !== undefined && !runningUnderAgent(ctx.env))
+    steps.push(
+      ...(await contentStep(
+        "file",
+        paletteFile,
+        paletteFragment(),
+        0o644,
+        "Windows Terminal command-palette actions",
       )),
     );
   const tools = await planTools(ctx, config);
@@ -7792,6 +7805,14 @@ export function terminalFragmentDir(ctx: Context): string | undefined {
     "Fragments",
     "workshop-ssh",
   );
+}
+
+/** Where the command-palette actions fragment goes (Windows only): a sibling of the ssh fragment folder. */
+export function paletteFragmentFile(ctx: Context): string | undefined {
+  const dir = terminalFragmentDir(ctx);
+  return dir === undefined
+    ? undefined
+    : join(dirname(dir), "workshop-actions", "actions.json");
 }
 
 type Seed = {
