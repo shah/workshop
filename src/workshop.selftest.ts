@@ -3239,6 +3239,7 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
         cli(["git", "path", "lone-checkout"]).out.trim() === lone,
       g4.out + g4.err,
     );
+    cli(["git", "remove", "lone-checkout"]);
     const expected = join(home, "workspaces", "local", "fixture");
     check(
       "git path follows $WORKSPACES_HOME/local/<name>",
