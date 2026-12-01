@@ -10,6 +10,7 @@
  * Every command is idempotent: `plan` is read-only, and running `apply` (or
  * any bootstrap) a second time reports "No changes needed."
  */
+import { miseDataDir } from "./lib/misepath";
 import { register as registerVscode } from "./lib/vscode.ts";
 import {
   constants,
@@ -283,7 +284,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.12.0";
+export const cliVersion = "0.12.1";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -745,7 +746,7 @@ export function makeContext(env: Env = process.env): Context {
   const miseShimDir = join(
     env["MISE_DATA_DIR"] && isAbsolute(env["MISE_DATA_DIR"])
       ? env["MISE_DATA_DIR"]
-      : join(xdg(env, home, "XDG_DATA_HOME", ".local/share"), "mise"),
+      : miseDataDir(env, home, process.platform === "win32"),
     "shims",
   );
   return {
@@ -2320,7 +2321,7 @@ export function rcBlock(ctx: Context, shell: Shell): string {
         shellBegin,
         docLine,
         `$__workshop = ${target}`,
-        'if (Test-Path -LiteralPath $__workshop) { (& $__workshop shell pwsh --greet) -join "`n" | Invoke-Expression }',
+        'if (Test-Path -LiteralPath $__workshop) { $__workshopInit = (& $__workshop shell pwsh --greet 2>$null) -join "`n"; if ($__workshopInit) { $__workshopInit | Invoke-Expression }; Remove-Variable __workshopInit -ErrorAction SilentlyContinue }',
         "Remove-Variable __workshop -ErrorAction SilentlyContinue",
         shellEnd,
       ].join("\n");
@@ -2496,7 +2497,7 @@ function wrapperScripts(
     { path: ctx.aliasWrapper, content: posix },
   ];
   if (isWindows) {
-    const cmd = `@echo off\r\nrem Managed by workshop. \`workshop apply\` rewrites this file.\r\nset "WORKSHOP_BUN=${join(ctx.miseShims, "bun.exe")}"\r\nif not exist "%WORKSHOP_BUN%" set "WORKSHOP_BUN=bun"\r\n"%WORKSHOP_BUN%" --no-env-file "${ctx.installedScript}" %*\r\n`;
+    const cmd = `@echo off\r\nrem Managed by workshop. \`workshop apply\` rewrites this file.\r\nset "WORKSHOP_BUN=${join(ctx.miseShims, "bun.exe")}"\r\nif exist "%WORKSHOP_BUN%" goto run\r\nwhere bun >nul 2>nul && (set "WORKSHOP_BUN=bun" & goto run)\r\nif exist "${ctx.miseBinary}" ("${ctx.miseBinary}" exec bun@latest -- bun --no-env-file "${ctx.installedScript}" %* & exit /b %errorlevel%)\r\necho workshop: Bun was not found. Install mise ^(https://mise.jdx.dev^), then run: mise use -g bun 1>&2\r\nexit /b 127\r\n:run\r\n"%WORKSHOP_BUN%" --no-env-file "${ctx.installedScript}" %*\r\n`;
     scripts.push(
       { path: ctx.windowsWrapper, content: cmd },
       { path: ctx.windowsAliasWrapper, content: cmd },
