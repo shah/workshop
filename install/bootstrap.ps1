@@ -181,6 +181,8 @@
     throw "workshop bootstrap needs git. Install it with: $hint, then re-run."
   }
 
+  # mise is the one binary workshop installs itself, even when Bun is already here.
+  if ($OnWindows) { $null = Install-Mise }
   $bun = @(Get-BunCommand)
   Add-UserPath $BinDir
 

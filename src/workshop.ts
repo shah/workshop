@@ -246,7 +246,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.11.1";
+export const cliVersion = "0.11.3";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4465,13 +4465,8 @@ const tools: Tool[] = [
     name: "mise",
     purpose: "developer tool manager",
     required: false,
-    advice: {
-      pacman: "mise",
-      apk: "mise",
-      brew: "mise",
-      winget: "jdx.mise",
-      omarchy: "mise",
-    },
+    // workshop installs its own pinned, checksummed mise; see miseAdvice.
+    advice: {},
   },
   {
     name: "fd",
@@ -4746,6 +4741,14 @@ export function miseComplaints(
   }
 }
 
+/** mise is the one binary workshop installs itself (pinned, SHA-256 checked), so the advice is the bootstrap, not a package manager. */
+export function miseAdvice(platform: Platform): string {
+  const base = `https://raw.githubusercontent.com/${upstream.owner}/${upstream.repo}/${upstream.ref}/install`;
+  return platform === "windows"
+    ? `mise: workshop installs its own pinned mise. Run: irm ${base}/bootstrap.ps1 | iex`
+    : `mise: workshop installs its own pinned mise. Run: curl -fsSL ${base}/bootstrap.sh | sh`;
+}
+
 async function doctor(ctx: Context): Promise<{
   checks: Check[];
   advice: string[];
@@ -4989,9 +4992,11 @@ async function doctor(ctx: Context): Promise<{
       missing.map((t) => ({
         tool: t.name,
         packages: t.advice,
-        ...(t.advice.fallback === undefined
-          ? {}
-          : { fallback: t.advice.fallback }),
+        ...(t.name === "mise"
+          ? { fallback: miseAdvice(ctx.platform) }
+          : t.advice.fallback === undefined
+            ? {}
+            : { fallback: t.advice.fallback }),
       })),
       manager,
       systemName(ctx),
