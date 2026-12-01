@@ -573,6 +573,9 @@ run changes nothing.
 - **FR-111**: On Windows, `workshop apply` MUST write one Windows Terminal fragment holding
   command-palette actions (Ctrl+Shift+P) that type workshop's common commands, idempotently,
   and MUST NOT edit `settings.json`. The pure parts MUST live in `src/lib/termfrag.ts`.
+- **FR-112**: `workshop fix` MUST change only what a named fix covers, ask first (or take --yes),
+  and on Windows use the system's own elevation prompt rather than asking the person to open an
+  elevated shell. It MUST say "No changes needed" when nothing is wrong.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

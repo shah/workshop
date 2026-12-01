@@ -78,6 +78,7 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   mcp: "Serve every read-only command (query, no required arguments) as MCP tools over stdio for agents. Each tool takes no arguments, so a client cannot steer what runs.",
   signin:
     "Who is signed in (GitHub, Codex, Claude, ssh-agent) and the command to sign in. Never sees a secret.",
+  fix: "Make the few doctor findings that one confirmation can fix (Windows long paths, through Windows\'s own confirmation); previews nothing it cannot do.",
   usage:
     "Per-command runs, failures and average time from the local usage records. --json for scripts.",
   "telemetry status":

@@ -294,7 +294,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.14.1";
+export const cliVersion = "0.15.0";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -421,6 +421,7 @@ export const commandNames = [
   "signin",
   "osq",
   "usage",
+  "fix",
   "telemetry status",
   "telemetry on",
   "telemetry off",
@@ -543,6 +544,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   signin: "query",
   osq: "emit",
   usage: "query",
+  fix: "change",
   "telemetry status": "query",
   "telemetry on": "change",
   "telemetry off": "change",
@@ -9558,6 +9560,15 @@ export async function buildCli(
     );
 
   program
+    .command("fix")
+    .description(
+      "Put right the doctor findings that one confirmation can fix (today: Windows long paths, asking Windows to confirm)",
+    )
+    .argument("[id]", "one fix: " + fixables.map((f) => f.id).join(", "))
+    .option("--yes", "do not ask first")
+    .action((id: string | undefined, o: { yes?: boolean }) => fix(ctx, id, o));
+
+  program
     .command("usage")
     .description(
       "What you ran with workshop, from the local usage records: runs, failures and average time per command",
@@ -9883,6 +9894,93 @@ export function commandTree(program: CommanderCommand, prefix = ""): string[] {
       ? commandTree(command, `${prefix}${command.name()} `)
       : [`${prefix}${command.name()}`],
   );
+}
+
+// ---------------------------------------------------------------------------
+// workshop fix: the few doctor findings that one confirmed click can put right
+// ---------------------------------------------------------------------------
+
+type Fixable = {
+  id: string;
+  title: string;
+  /** True when the finding is present on this machine. */
+  needed: (ctx: Context) => boolean;
+  /** Runs the change; a non-zero code means it failed or was declined. */
+  run: (ctx: Context) => number;
+};
+
+const longPathsKey = "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem";
+
+export const fixables: readonly Fixable[] = [
+  {
+    id: "long-paths",
+    title:
+      "Turn on Windows long paths (a one-time machine setting; Windows asks you to confirm)",
+    needed: (ctx) => {
+      if (ctx.platform !== "windows") return false;
+      const out = capture([
+        "reg",
+        "query",
+        "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+        "/v",
+        "LongPathsEnabled",
+      ]);
+      return out !== undefined && !/0x1\s*$/m.test(out);
+    },
+    // Start-Process -Verb RunAs shows Windows' own confirmation; nothing runs elevated without it.
+    run: () =>
+      run([
+        "powershell",
+        "-NoProfile",
+        "-Command",
+        `Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile','-Command',"Set-ItemProperty '${longPathsKey}' LongPathsEnabled 1 -Type DWord"`,
+      ]),
+  },
+];
+
+async function fix(
+  ctx: Context,
+  id: string | undefined,
+  options: { yes?: boolean },
+): Promise<void> {
+  const known = fixables.map((f) => f.id);
+  if (id !== undefined && !known.includes(id))
+    throw new UsageError(
+      `Unknown fix: ${id}. Fixes workshop can make: ${known.join(", ")}.`,
+    );
+  const todo = fixables.filter(
+    (f) => (id === undefined || f.id === id) && f.needed(ctx),
+  );
+  if (!todo.length) {
+    say(
+      id === undefined
+        ? "Nothing to fix automatically. Run workshop doctor for the rest."
+        : `${id}: already fine, or not needed on this machine. No changes needed.`,
+      "success",
+    );
+    return;
+  }
+  let failed = 0;
+  for (const item of todo) {
+    if (!options.yes) {
+      if (!process.stdin.isTTY)
+        throw new UsageError(
+          `${item.id} needs your confirmation. Re-run in a terminal, or add --yes.`,
+        );
+      const clack = await prompts();
+      const answer = await clack.confirm({ message: `${item.title}?` });
+      if (clack.isCancel(answer) || answer !== true) {
+        say(`${item.id}: skipped`, "pending");
+        continue;
+      }
+    }
+    say(`${item.id}: ${item.title}`, "action");
+    if (item.run(ctx) !== 0) {
+      say(`${item.id}: did not complete`, "error");
+      failed++;
+    } else say(`${item.id}: done`, "success");
+  }
+  if (failed) throw new Error(`${failed} fix(es) did not complete.`);
 }
 
 /** What a person can pick when they type `workshop` alone in a terminal: plain words, each one a real command. */
