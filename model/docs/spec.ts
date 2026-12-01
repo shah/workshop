@@ -524,6 +524,12 @@ trailing dot or space, a forbidden character, over 255 characters per segment or
 all), and set \`core.longpaths\` in each clone. \`workshop doctor\` MUST warn about a
 root inside OneDrive and about Windows long paths being off. The pure checks MUST live
 in \`src/lib/winpaths.ts\`.`),
+  fr("FR-106", `In an interactive PowerShell, \`workshop shell pwsh\` MUST also set console output to
+UTF-8 without a BOM, bind the PSReadLine editing keys (Ctrl+d exits on an empty line,
+Tab shows a menu, Up and Down search history, the usual Ctrl and Alt line-editing keys),
+and define small helpers (\`..\`, \`up\`, \`touch\`, \`which\`, \`open\`, \`path\`, \`ports\`,
+\`killall\`, \`export\`, \`unset\`, and the short git names) only where nothing by that name
+exists. None of it MUST run when an agent drives the shell.`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it
 writes to is inside OneDrive (and \`apply\` MUST say so when it changes anything), and
 when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

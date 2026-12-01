@@ -285,7 +285,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.12.5";
+export const cliVersion = "0.12.6";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -3420,6 +3420,7 @@ export type ShellOp =
   | { kind: "ble"; phase: "load" | "attach" }
   | { kind: "zsh-plugins" }
   | { kind: "psreadline" }
+  | { kind: "pwsh-extras" }
   | { kind: "prompt"; theme: string; binary: string };
 
 /** Variables that agents set in the shells they start. WORKSHOP_AGENT=1 or 0 overrides the guess. */
@@ -3540,7 +3541,10 @@ export function shellOps(
   if (config.tools?.["atuin"] !== false && !agent) ops.push({ kind: "atuin" });
   if (!agent) {
     if (shell === "zsh") ops.push({ kind: "zsh-plugins" });
-    if (shell === "pwsh") ops.push({ kind: "psreadline" });
+    if (shell === "pwsh") {
+      ops.push({ kind: "psreadline" });
+      ops.push({ kind: "pwsh-extras" });
+    }
   }
   if (shell === "bash" && !agent) ops.push({ kind: "ble", phase: "attach" });
   return ops;
@@ -3753,6 +3757,7 @@ function renderPosix(shell: "bash" | "zsh", op: ShellOp): string[] {
           )}; do if [[ -r $__workshop_f ]]; then source "$__workshop_f"; break; fi; done; unset __workshop_f; fi`;
       });
     case "psreadline":
+    case "pwsh-extras":
       return [];
     case "prompt":
       return [
@@ -3825,6 +3830,7 @@ function renderFish(op: ShellOp): string[] {
     case "ble":
     case "zsh-plugins":
     case "psreadline":
+    case "pwsh-extras":
       return [];
     case "prompt":
       return [
@@ -3835,6 +3841,92 @@ function renderFish(op: ShellOp): string[] {
     default:
       return assertNever(op);
   }
+}
+
+/** Small helpers a PowerShell session lacks, each defined only when nothing by that name exists. */
+export const pwshHelpers: ReadonlyArray<readonly [string, string]> = [
+  ["..", "Set-Location .."],
+  ["...", "Set-Location ../.."],
+  ["....", "Set-Location ../../.."],
+  [
+    "up",
+    "param([int]$N = 1) $p = '.'; for ($i = 0; $i -lt $N; $i++) { $p = Join-Path $p '..' }; Set-Location -LiteralPath $p",
+  ],
+  [
+    "touch",
+    "param([Parameter(Mandatory, ValueFromRemainingArguments)][string[]]$Path) foreach ($f in $Path) { if (Test-Path -LiteralPath $f) { (Get-Item -LiteralPath $f).LastWriteTime = Get-Date } else { New-Item -ItemType File -Path $f | Out-Null } }",
+  ],
+  [
+    "which",
+    'param([Parameter(Mandatory)][string]$Name) $c = Get-Command $Name -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { if ($c.Source) { $c.Source } else { $c.Definition } } else { Write-Error "$Name not found" }',
+  ],
+  ["open", "param([string]$Path = '.') Invoke-Item -LiteralPath $Path"],
+  ["path", "$env:PATH -split [IO.Path]::PathSeparator"],
+  [
+    "ports",
+    "Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Sort-Object LocalPort | Select-Object LocalAddress, LocalPort, @{ n = 'Process'; e = { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName } }",
+  ],
+  [
+    "killall",
+    "param([Parameter(Mandatory)][string]$Name) Stop-Process -Name ($Name -replace '\\.exe$', '') -Force",
+  ],
+  [
+    "export",
+    "param([Parameter(Mandatory)][string]$Pair) $k, $v = $Pair -split '=', 2; Set-Item -Path \"Env:$k\" -Value $v",
+  ],
+  [
+    "unset",
+    'param([Parameter(Mandatory)][string]$Name) Remove-Item -Path "Env:$Name" -ErrorAction SilentlyContinue',
+  ],
+  ["g", "git @args"],
+  ["gs", "git status -sb @args"],
+  ["gd", "git diff @args"],
+  ["gds", "git diff --staged @args"],
+  ["gaa", "git add --all @args"],
+  ["gcmsg", "git commit -m @args"],
+  ["gco", "git checkout @args"],
+  ["gb", "git branch @args"],
+  ["glg", "git log --oneline --graph --decorate -20 @args"],
+  ["gpull", "git pull @args"],
+  ["gpush", "git push @args"],
+];
+
+/** The PowerShell lines for the `pwsh-extras` op: UTF-8 output, the PSReadLine keys, and the helpers above. */
+export function pwshExtrasLines(
+  undefinedCommand: (name: string) => string,
+): string[] {
+  const keys: Array<[string, string]> = [
+    ["Ctrl+d", "DeleteCharOrExit"],
+    ["Tab", "MenuComplete"],
+    ["UpArrow", "HistorySearchBackward"],
+    ["DownArrow", "HistorySearchForward"],
+    ["Ctrl+a", "BeginningOfLine"],
+    ["Ctrl+e", "EndOfLine"],
+    ["Ctrl+k", "ForwardDeleteLine"],
+    ["Ctrl+u", "BackwardDeleteLine"],
+    ["Ctrl+w", "BackwardKillWord"],
+    ["Alt+b", "BackwardWord"],
+    ["Alt+f", "ForwardWord"],
+    ["Alt+.", "YankLastArg"],
+    ["Ctrl+l", "ClearScreen"],
+  ];
+  const bind = keys
+    .map(
+      ([chord, fn]) =>
+        `try { Set-PSReadLineKeyHandler -Chord ${quotePwsh(chord)} -Function ${fn} -ErrorAction Stop } catch {}`,
+    )
+    .join("; ");
+  const interactive =
+    "-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected";
+  return [
+    // UTF-8 output without a BOM, so icons and accents survive pipes to native tools.
+    `if (${interactive}) { try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {} }`,
+    `if (${interactive}) { try { Set-PSReadLineOption -EditMode Windows -HistorySearchCursorMovesToEnd -BellStyle None -ErrorAction Stop; ${bind} } catch {} }`,
+    ...pwshHelpers.map(
+      ([name, body]) =>
+        `if (${undefinedCommand(name)}) { function global:${name} { ${body} } }`,
+    ),
+  ];
 }
 
 function renderPwsh(op: ShellOp): string[] {
@@ -3891,6 +3983,8 @@ function renderPwsh(op: ShellOp): string[] {
       return [
         `if ((Get-Command zoxide -CommandType Application -ErrorAction SilentlyContinue) -and -not $global:__workshopZoxide) { $global:__workshopZoxide = $true; (& zoxide init powershell) -join "\`n" | Invoke-Expression; if (${undefinedCommand("cdz")}) { Set-Alias -Name cdz -Value z -Scope Global } }`,
       ];
+    case "pwsh-extras":
+      return pwshExtrasLines(undefinedCommand);
     case "fzf":
     case "ble":
     case "zsh-plugins":
