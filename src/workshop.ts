@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.5";
+export const cliVersion = "0.19.8";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -868,7 +868,8 @@ function tilde(ctx: Context, path: string): string {
 
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const commandWord = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
-const repoName = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// A leading dot is allowed (the .github repository), but never "." or "..".
+const repoName = /^(?:\.(?!\.?$)|[A-Za-z0-9])[A-Za-z0-9._-]*$/;
 const toolName = /^[A-Za-z0-9][A-Za-z0-9:@/._+-]*$/;
 const toolVersionPattern = /^[A-Za-z0-9][A-Za-z0-9._+:@/~^<>=, -]*$/;
 

@@ -587,6 +587,8 @@ run changes nothing.
 - **FR-115**: In interactive sessions only, PowerShell MUST print a one-line hint when a Unix command is
   mistyped and absent, and bash and zsh MUST print one when a Windows command is. A hint MUST never run
   anything, and MUST chain to any handler already installed.
+- **FR-118**: A repository registry name MUST be allowed to start with a dot (the `.github` repository),
+  and MUST NOT be `.` or `..`.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or
