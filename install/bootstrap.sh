@@ -203,6 +203,7 @@ ensure_checkout() { # -> sets CHECKOUT to a clone of shah/workshop, fast-forward
 
 main() {
   ensure_git
+  ensure_mise # the one binary workshop installs itself, even when Bun is already here
   ensure_bun
   # From a checkout: run the workshop.ts next to this file.
   if [ -f "$0" ]; then
