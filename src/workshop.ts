@@ -310,7 +310,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.14";
+export const cliVersion = "0.19.15";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4063,6 +4063,8 @@ export function pwshExtrasLines(
     // UTF-8 output without a BOM, so icons and accents survive pipes to native tools.
     `if (${interactive}) { try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {} }`,
     `if (${interactive}) { try { Set-PSReadLineOption -EditMode Windows -HistorySearchCursorMovesToEnd -BellStyle None -ErrorAction Stop; ${bind} } catch {} }`,
+    // Tab completion for winget (Microsoft's own documented completer), only where winget exists.
+    `if (${interactive}) { try { if (Get-Command winget -CommandType Application -ErrorAction Ignore) { Register-ArgumentCompleter -Native -CommandName winget -ScriptBlock { param($wordToComplete, $commandAst, $cursorPosition) [Console]::InputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $word = $wordToComplete.Replace('"', '""'); $ast = $commandAst.ToString().Replace('"', '""'); winget complete --word="$word" --commandline "$ast" --position $cursorPosition | ForEach-Object { [Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) } } } } catch {} }`,
     // A mistyped Unix habit gets a hint, never a guess that runs: the person still types the command.
     `if (${interactive}) { try { $__workshopPrev = $ExecutionContext.InvokeCommand.CommandNotFoundAction; $__workshopHints = @{ ${Object.entries(
       unixHints,
