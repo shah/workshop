@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.6";
+export const cliVersion = "0.19.7";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4291,6 +4291,13 @@ async function gitAdd(
   const repos = privateConfig.repositories ?? [];
   let source = input;
   let path = options.path ? resolve(expandHome(ctx, options.path)) : undefined;
+  // A path to a checkout that already exists is registered where it is, never cloned as a copy.
+  if (!options.inPlace && !options.path) {
+    const here = resolve(expandHome(ctx, input));
+    const state = checkoutState(here);
+    if (state === "clean" || state === "dirty")
+      options = { ...options, inPlace: true };
+  }
   if (options.inPlace) {
     path = resolve(expandHome(ctx, input));
     if (
@@ -9440,7 +9447,7 @@ export async function buildCli(
   git
     .command("add")
     .description(
-      "Register a repository (URL, owner/repo, or path) and clone it",
+      "Register a repository (URL, owner/repo, or path) and clone it; a path to an existing checkout is registered where it is, with its origin as the source",
     )
     .argument(
       "[source]",
@@ -9448,7 +9455,10 @@ export async function buildCli(
     )
     .option("--name <name>", "registry name")
     .option("--path <path>", "checkout path instead of the default")
-    .option("--in-place", "register an existing checkout where it is")
+    .option(
+      "--in-place",
+      "register an existing checkout where it is (a path to one does this by default)",
+    )
     .option("--no-clone", "register only")
     .action(
       async (
