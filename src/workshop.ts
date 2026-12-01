@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.18.0";
+export const cliVersion = "0.19.0";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -3905,6 +3905,24 @@ function renderFish(op: ShellOp): string[] {
   }
 }
 
+/** Unix commands people type in PowerShell, with what to type instead. */
+export const unixHints: Readonly<Record<string, string>> = {
+  grep: "rg PATTERN   (ripgrep) or Select-String PATTERN FILE",
+  sed: "(Get-Content FILE) -replace 'old','new'",
+  awk: "Import-Csv, or ForEach-Object over Get-Content",
+  head: "Get-Content FILE -TotalCount 10",
+  tail: "Get-Content FILE -Tail 10   (add -Wait to follow)",
+  wc: "Get-Content FILE | Measure-Object -Line -Word -Character",
+  sudo: "open a terminal as Administrator (workshop fix asks Windows for it when it is needed)",
+  chmod: "icacls FILE /grant USER:F",
+  ln: "New-Item -ItemType SymbolicLink -Path LINK -Target TARGET",
+  man: "Get-Help NAME   (or: NAME --help)",
+  ifconfig: "Get-NetIPAddress   (or: ipconfig)",
+  htop: "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10",
+  ps: "Get-Process",
+  kill: "Stop-Process -Id PID",
+};
+
 /** Small helpers a PowerShell session lacks, each defined only when nothing by that name exists. */
 export const pwshHelpers: ReadonlyArray<readonly [string, string]> = [
   ["..", "Set-Location .."],
@@ -3981,6 +3999,14 @@ export function pwshExtrasLines(
     // UTF-8 output without a BOM, so icons and accents survive pipes to native tools.
     `if (${interactive}) { try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {} }`,
     `if (${interactive}) { try { Set-PSReadLineOption -EditMode Windows -HistorySearchCursorMovesToEnd -BellStyle None -ErrorAction Stop; ${bind} } catch {} }`,
+    // A mistyped Unix habit gets a hint, never a guess that runs: the person still types the command.
+    `if (${interactive}) { try { $__workshopPrev = $ExecutionContext.InvokeCommand.CommandNotFoundAction; $__workshopHints = @{ ${Object.entries(
+      unixHints,
+    )
+      .map(([name, hint]) => `${quotePwsh(name)} = ${quotePwsh(hint)}`)
+      .join(
+        "; ",
+      )} }; $ExecutionContext.InvokeCommand.CommandNotFoundAction = { param($sender, $e) if ($__workshopHints.ContainsKey($e.CommandName)) { [Console]::Error.WriteLine("workshop: $($e.CommandName) is not a PowerShell command. Try: $($__workshopHints[$e.CommandName])") } elseif ($__workshopPrev) { & $__workshopPrev $sender $e } }.GetNewClosure() } catch {} }`,
     ...pwshHelpers.map(
       ([name, body]) =>
         `if (${undefinedCommand(name)}) { function global:${name} { ${body} } }`,
