@@ -34,14 +34,24 @@ xdg() { # VARIABLE fallback -> an absolute XDG base, ignoring relative values as
 cache_dir="$(xdg XDG_CACHE_HOME .cache)/workshop"
 mise_home=$(xdg XDG_DATA_HOME .local/share)/workshop/bin
 
-fetch() { # URL DEST [HEADER]
+# One download attempt. curl's own --retry skips errors such as a timeout mid-transfer.
+fetch_once() { # URL DEST [HEADER]
   if have curl; then
-    if [ $# -gt 2 ]; then curl -fsSL --retry 3 -H "$3" -o "$2" "$1"; else curl -fsSL --retry 3 -o "$2" "$1"; fi
+    if [ $# -gt 2 ]; then curl -fsSL --connect-timeout 20 -H "$3" -o "$2" "$1"; else curl -fsSL --connect-timeout 20 -o "$2" "$1"; fi
   elif have wget; then
     if [ $# -gt 2 ]; then wget -q --header="$3" -O "$2" "$1"; else wget -q -O "$2" "$1"; fi
   else
     die "needs curl or wget"
   fi
+}
+
+fetch() { # URL DEST [HEADER]: three attempts, so one dropped connection does not end the install
+  attempt=1
+  while ! fetch_once "$@"; do
+    [ "$attempt" -lt 3 ] || return 1
+    attempt=$((attempt + 1))
+    sleep 2
+  done
 }
 
 sha256() {
