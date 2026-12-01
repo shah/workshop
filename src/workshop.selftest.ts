@@ -3683,7 +3683,15 @@ export const hooks = [
         "doctor warns about a OneDrive profile and a competing prompt (real pwsh)",
         d.out.includes("is inside OneDrive") &&
           d.out.includes("starts its own prompt"),
-        d.out + d.err,
+        JSON.stringify({
+          direct: await mod.pwshPromptConflict(mod.makeContext(syncEnv)),
+          files: readdirSync(profiles),
+          content: await readFile(
+            join(profiles, "Microsoft.PowerShell_profile.ps1"),
+            "utf8",
+          ),
+          err: d.err,
+        }),
       );
     }
 

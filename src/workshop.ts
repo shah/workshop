@@ -2311,21 +2311,22 @@ export function oneDriveNotice(ctx: Context): string | undefined {
 export async function pwshPromptConflict(
   ctx: Context,
 ): Promise<{ file: string; line: number } | undefined> {
-  if (!detectedShells(ctx).includes("pwsh") || forcedShells(ctx))
-    return undefined;
+  if (!detectedShells(ctx).includes("pwsh")) return undefined;
   // CurrentUserAllHosts (workshop's) loads first; CurrentUserCurrentHost loads after it.
   // Ask pwsh for it, and also look for the standard file name beside workshop's profile.
   const workshops = pwshProfile(ctx);
-  const asked = capture(
-    [
-      "pwsh",
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "$PROFILE.CurrentUserCurrentHost",
-    ],
-    { env: cleanEnv(ctx.env) },
-  );
+  const asked = forcedShells(ctx)
+    ? undefined
+    : capture(
+        [
+          "pwsh",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$PROFILE.CurrentUserCurrentHost",
+        ],
+        { env: cleanEnv(ctx.env) },
+      );
   const candidates = [
     ...new Set([
       ...(asked ? [asked] : []),
