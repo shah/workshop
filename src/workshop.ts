@@ -310,7 +310,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.20";
+export const cliVersion = "0.19.21";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -5740,13 +5740,23 @@ async function doctor(ctx: Context): Promise<{
             : `${tilde(ctx, root)} is on a normal volume; a Dev Drive (Settings > System > Storage > Advanced storage settings > Disks & volumes) makes git and node_modules faster. Optional`,
         });
     }
-    const policy = capture([
-      "powershell",
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "Get-ExecutionPolicy",
-    ])?.trim();
+    // Read from the registry: starting Windows PowerShell 5.1 here would flash a console window.
+    const policyKey =
+      "\\SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell";
+    const policy = ["HKCU", "HKLM"]
+      .map(
+        (hive) =>
+          /ExecutionPolicy\s+REG_SZ\s+(\S+)/i.exec(
+            capture([
+              "reg",
+              "query",
+              `${hive}${policyKey}`,
+              "/v",
+              "ExecutionPolicy",
+            ]) ?? "",
+          )?.[1],
+      )
+      .find((value) => value !== undefined);
     if (policy && ["Restricted", "AllSigned"].includes(policy))
       checks.push({
         check: "execution policy",
@@ -9084,8 +9094,15 @@ export function detectFonts(ctx: Context, saved?: FontWord): FontEvidence {
     };
   if (ctx.platform === "windows" || ctx.platform === "wsl") {
     const script = windowsFontScript;
+    // PowerShell 7 when it is there; Windows PowerShell 5.1 only as a fallback.
     const out = capture(
-      ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+      [
+        Bun.which("pwsh", { PATH: ctx.env["PATH"] ?? "" }) ?? "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        script,
+      ],
       { env: ctx.env },
     );
     return out
