@@ -528,7 +528,7 @@ in \`src/lib/winpaths.ts\`.`),
 UTF-8 without a BOM, bind the PSReadLine editing keys (Ctrl+d exits on an empty line,
 Tab shows a menu, Up and Down search history, the usual Ctrl and Alt line-editing keys),
 and define small helpers (\`..\`, \`up\`, \`touch\`, \`which\`, \`open\`, \`path\`, \`ports\`,
-\`killall\`, \`export\`, \`unset\`, and the short git names) only where nothing by that name
+\`killall\`, \`export\`, \`unset\`, \`wcd\` to jump to a checkout under the workspaces root, and the short git names) only where nothing by that name
 exists. None of it MUST run when an agent drives the shell.`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it
 writes to is inside OneDrive (and \`apply\` MUST say so when it changes anything), and
