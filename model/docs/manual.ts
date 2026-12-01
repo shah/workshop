@@ -421,7 +421,7 @@ There are no per-command secrets; use \`mise.toml\` tasks for that.`),
   h(2, "Git checkouts"),
   code("sh", `workshop git add shah/shah                       # GitHub owner/repo
 workshop git add git@gitlab.com:team/app.git     # any Git URL
-workshop git add ./existing-checkout --in-place  # register where it is
+workshop git add ./existing-checkout            # an existing checkout is registered where it is, never copied
 workshop git adopt                              # find unregistered checkouts under the root, ask about each
 workshop git browse                             # pick from what gh/glab say you can reach
 workshop git list

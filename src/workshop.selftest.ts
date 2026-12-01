@@ -3203,6 +3203,42 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
         g2.out.includes("present"),
       g2.out + g2.err,
     );
+    // An existing checkout added by path is registered where it is, never cloned again.
+    const g3 = cli(["git", "add", src]);
+    check(
+      "git add PATH takes the source from origin and clones nothing",
+      g3.code === 0 &&
+        g3.out.includes("already registered") &&
+        !existsSync(join(home, "workspaces", "local", "fixture-src")),
+      g3.out + g3.err,
+    );
+    const lone = join(root, "lone-checkout");
+    await mkdir(lone);
+    sh(["git", "init", "--quiet"], lone);
+    sh(
+      [
+        "git",
+        "-c",
+        "user.email=t@example.invalid",
+        "-c",
+        "user.name=t",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        "first",
+      ],
+      lone,
+    );
+    const g4 = cli(["git", "add", lone]);
+    check(
+      "git add PATH registers an existing checkout in place",
+      g4.code === 0 &&
+        g4.out.includes("Registered") &&
+        !existsSync(join(home, "workspaces", "local", "lone-checkout")) &&
+        cli(["git", "path", "lone-checkout"]).out.trim() === lone,
+      g4.out + g4.err,
+    );
     const expected = join(home, "workspaces", "local", "fixture");
     check(
       "git path follows $WORKSPACES_HOME/local/<name>",

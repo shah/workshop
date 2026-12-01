@@ -9402,7 +9402,7 @@ export async function buildCli(
   git
     .command("add")
     .description(
-      "Register a repository (URL, owner/repo, or path) and clone it",
+      "Register a repository (URL, owner/repo, or path) and clone it; a path to an existing checkout is registered where it is, with its origin as the source",
     )
     .argument(
       "[source]",
@@ -9410,7 +9410,10 @@ export async function buildCli(
     )
     .option("--name <name>", "registry name")
     .option("--path <path>", "checkout path instead of the default")
-    .option("--in-place", "register an existing checkout where it is")
+    .option(
+      "--in-place",
+      "register an existing checkout where it is (a path to one does this by default)",
+    )
     .option("--no-clone", "register only")
     .action(
       async (
