@@ -2770,6 +2770,77 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
         })(),
       );
 
+      // ssh discover: a fake SSH server in its own process (the CLI runs synchronously).
+      const fake = Bun.spawn(
+        [
+          bun,
+          "--no-env-file",
+          "-e",
+          "const s=Bun.listen({hostname:'127.0.0.1',port:0,socket:{open(c){c.write('SSH-2.0-OpenSSH_9.2p1 Debian-2\\r\\n');c.end()},data(){}}});console.log(s.port);setTimeout(()=>process.exit(0),60000)",
+        ],
+        { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
+      );
+      try {
+        const reader = fake.stdout.getReader();
+        const port = new TextDecoder()
+          .decode((await reader.read()).value)
+          .trim();
+        const fragment = join(sshHome, "fragment", "ssh-hosts.json");
+        const discoverArgs = [
+          "ssh",
+          "discover",
+          "--subnet",
+          "127.0.0.1/32",
+          "--ports",
+          port,
+        ];
+        const preview = cli(discoverArgs, undefined, se);
+        check(
+          "ssh discover previews and writes nothing without --add",
+          preview.code === 0 &&
+            preview.out.includes(`127.0.0.1:${port}`) &&
+            preview.out.includes("debian") &&
+            !existsSync(fragment),
+          preview.out + preview.err,
+        );
+        const add1 = cli(
+          [...discoverArgs, "--add", "--out", fragment],
+          undefined,
+          se,
+        );
+        const add2 = cli(
+          [...discoverArgs, "--add", "--out", fragment],
+          undefined,
+          se,
+        );
+        const written = await readFile(fragment, "utf8");
+        check(
+          "ssh discover --add writes one Terminal profile and is a no-op when repeated",
+          add1.code === 0 &&
+            add2.out.includes("No changes needed.") &&
+            written.includes(`-p ${port} 127.0.0.1`) &&
+            written.includes("One Half Dark"),
+          add1.out + add1.err + add2.out + written,
+        );
+        const clean = cli(
+          ["ssh", "discover", "--clean", "--out", fragment],
+          undefined,
+          se,
+        );
+        check(
+          "ssh discover --clean removes the fragment",
+          clean.code === 0 && !existsSync(fragment),
+          clean.out + clean.err,
+        );
+        check(
+          "ssh discover refuses a block that is too big",
+          cli(["ssh", "discover", "--subnet", "10.0.0.0/8"], undefined, se)
+            .code === 2,
+        );
+      } finally {
+        fake.kill();
+      }
+
       // sshd settings (pure parsing): first value wins, Include is followed, Match stops it.
       const files: Record<string, string> = {
         "/etc/ssh/sshd_config":

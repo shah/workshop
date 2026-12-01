@@ -69,7 +69,7 @@ ws:workshop a ws:Toolkit ;
     rdfs:comment "Shahid Shah's shell and creature comforts for all work at the CLI." ;
     ws:creator "Shahid Shah" ;
     ws:path "src/workshop.ts" ;
-    ws:version "0.11.4" ;
+    ws:version "0.12.0" ;
     ws:idempotent true ;
     ws:runtime ws:bun ;
     ws:upstream "shah/workshop@main" ;
@@ -188,6 +188,7 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-ssh-authorized ;
     ws:hasCommand ws:cmd-ssh-test ;
     ws:hasCommand ws:cmd-ssh-harden ;
+    ws:hasCommand ws:cmd-ssh-discover ;
     ws:hasCommand ws:cmd-ssh-host-add ;
     ws:hasCommand ws:cmd-ssh-host-list ;
     ws:hasCommand ws:cmd-ssh-host-remove ;
@@ -327,6 +328,10 @@ ws:cmd-ssh-harden a ws:Command ;
     ws:name "ssh harden" ;
     ws:effect "advice" ;
     rdfs:comment "Advice only: print the sshd changes that turn off password login. Never runs them." .
+ws:cmd-ssh-discover a ws:Command ;
+    ws:name "ssh discover" ;
+    ws:effect "change" ;
+    rdfs:comment "Find SSH servers on the LAN (neighbour table, configured subnets, a UniFi console) and, with --add on Windows, write one Windows Terminal profile each as a fragment that leaves settings.json alone." .
 ws:cmd-ssh-host-add a ws:Command ;
     ws:name "ssh host add" ;
     ws:effect "change" ;

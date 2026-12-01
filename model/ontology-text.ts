@@ -52,6 +52,8 @@ export const commandText: Readonly<Record<CommandName, string | null>> = {
   "ssh test": "Check that key login works to a target.",
   "ssh harden":
     "Advice only: print the sshd changes that turn off password login. Never runs them.",
+  "ssh discover":
+    "Find SSH servers on the LAN (neighbour table, configured subnets, a UniFi console) and, with --add on Windows, write one Windows Terminal profile each as a fragment that leaves settings.json alone.",
   "ssh host add": "Write one marked Host block to ~/.ssh/config.",
   "ssh host list": "List the Host blocks workshop wrote.",
   "ssh host remove": "Remove one Host block workshop wrote.",
