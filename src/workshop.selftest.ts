@@ -398,8 +398,9 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
         claudeBefore,
     );
     check(
-      "doctor suggests the missing Claude keys instead of writing them",
-      cli(["doctor"]).out.includes("left it alone"),
+      "the missing Claude keys are suggested, not written",
+      (mod.claudeSuggestion(claudeBefore, true) ?? "").includes("sandbox") &&
+        mod.claudeSuggestion(claudeBefore, false) === undefined,
     );
     check(
       "no sandbox on Windows, and a settings file only when none exists",
