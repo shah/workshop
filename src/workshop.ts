@@ -11,6 +11,7 @@
  * any bootstrap) a second time reports "No changes needed."
  */
 import { miseDataDir } from "./lib/misepath";
+import { doctorHtml } from "./lib/report";
 import {
   finishSession,
   listSessions,
@@ -302,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.16.0";
+export const cliVersion = "0.17.0";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -9070,9 +9071,28 @@ export async function buildCli(
       "Check tools and print install advice for this OS (never installs)",
     )
     .option("--json", "print JSON")
-    .action(async (o: { json?: boolean }) => {
+    .option("--html", "write a page you can read and copy fixes from")
+    .option("--open", "with --html: open the page in your browser")
+    .action(async (o: { json?: boolean; html?: boolean; open?: boolean }) => {
       const report = await doctor(ctx);
       if (o.json) return console.log(JSON.stringify(report, null, 2));
+      if (o.html || o.open) {
+        const file = join(ctx.stateDir, "doctor.html");
+        await mkdir(ctx.stateDir, { recursive: true });
+        await writeFile(
+          file,
+          doctorHtml({
+            system: report.system,
+            version: cliVersion,
+            checks: report.checks,
+            advice: report.advice,
+            next: report.next,
+          }),
+        );
+        say(`Wrote ${tilde(ctx, file)}`, "success");
+        if (o.open) openWithDefaultProgram(ctx, file);
+        return;
+      }
       printChecks(report.checks);
       if (report.advice.length) {
         say(
@@ -10050,6 +10070,19 @@ async function undo(
     `Put ${done.length} file(s) back. Tools that apply installed stay installed.`,
     "success",
   );
+}
+
+/** Open a file with the system's default program (the browser, for an .html page). */
+function openWithDefaultProgram(ctx: Context, file: string): void {
+  const command =
+    ctx.platform === "windows"
+      ? ["cmd", "/c", "start", "", file]
+      : ctx.platform === "macos"
+        ? ["open", file]
+        : ["xdg-open", file];
+  if (Bun.which(command[0] ?? "", { PATH: ctx.env["PATH"] ?? "" }))
+    Bun.spawn(command, { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+  else say(`Open it yourself: ${file}`, "pending");
 }
 
 /** What a person can pick when they type `workshop` alone in a terminal: plain words, each one a real command. */

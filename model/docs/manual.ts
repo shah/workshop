@@ -441,7 +441,7 @@ the bootstrap and \`workshop git clone workshop\` put it in
       [`\`workshop plan [--json] [--explain] [--as FACTS]\``, `Show what \`apply\` would change. Read-only.`],
       [`\`workshop whoami [--json]\``, "Print the facts profile selectors match against."],
       [`\`workshop apply [--yes] [--json]\``, "Bring this machine to the desired state."],
-      [`\`workshop doctor [--json]\``, "Check tools and print install commands for this distribution and package manager."],
+      [`\`workshop doctor [--json] [--html [--open]]\``, "Check tools and print install commands for this distribution and package manager."],
       [`\`workshop context [--json]\``, "Where am I? OS, shell, tools, git state, profiles, sandbox, problems."],
       [`\`workshop commands [--json]\``, `Every command, what it does to the machine, and whether it takes \`--json\`.`],
       [`\`workshop undo [--list] [--yes]\``, "Put the files the last apply changed back as they were; a file apply created is removed. Tools it installed stay installed."],

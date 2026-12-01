@@ -580,6 +580,10 @@ run changes nothing.
   state folder (one folder per run, the newest ten kept), and `workshop undo` MUST put the
   newest run back, removing files that run created. A run that changed no file MUST leave no
   record. The pure parts MUST live in `src/lib/undo.ts`.
+- **FR-114**: `workshop doctor --html` MUST write one self-contained page (no network, no external
+  files, text escaped) with the same findings, a Copy button on each command, and light and dark
+  colors; `--open` opens it with the system's default program. The pure parts MUST live in
+  `src/lib/report.ts`.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

@@ -69,7 +69,7 @@ ws:workshop a ws:Toolkit ;
     rdfs:comment "Shahid Shah's shell and creature comforts for all work at the CLI." ;
     ws:creator "Shahid Shah" ;
     ws:path "src/workshop.ts" ;
-    ws:version "0.16.0" ;
+    ws:version "0.17.0" ;
     ws:idempotent true ;
     ws:runtime ws:bun ;
     ws:upstream "shah/workshop@main" ;
