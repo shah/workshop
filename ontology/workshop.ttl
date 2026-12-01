@@ -69,7 +69,7 @@ ws:workshop a ws:Toolkit ;
     rdfs:comment "Shahid Shah's shell and creature comforts for all work at the CLI." ;
     ws:creator "Shahid Shah" ;
     ws:path "src/workshop.ts" ;
-    ws:version "0.15.0" ;
+    ws:version "0.16.0" ;
     ws:idempotent true ;
     ws:runtime ws:bun ;
     ws:upstream "shah/workshop@main" ;
@@ -206,6 +206,7 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-osq ;
     ws:hasCommand ws:cmd-usage ;
     ws:hasCommand ws:cmd-fix ;
+    ws:hasCommand ws:cmd-undo ;
     ws:hasCommand ws:cmd-telemetry-status ;
     ws:hasCommand ws:cmd-telemetry-on ;
     ws:hasCommand ws:cmd-telemetry-off ;
@@ -406,6 +407,10 @@ ws:cmd-fix a ws:Command ;
     ws:name "fix" ;
     ws:effect "change" ;
     rdfs:comment "Make the few doctor findings that one confirmation can fix (Windows long paths, through Windows's own confirmation); previews nothing it cannot do." .
+ws:cmd-undo a ws:Command ;
+    ws:name "undo" ;
+    ws:effect "change" ;
+    rdfs:comment "Put back the files the last apply changed (a created file is removed); tools it installed stay installed." .
 ws:cmd-telemetry-status a ws:Command ;
     ws:name "telemetry status" ;
     ws:effect "query" ;

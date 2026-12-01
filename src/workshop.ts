@@ -12,6 +12,14 @@
  */
 import { miseDataDir } from "./lib/misepath";
 import {
+  finishSession,
+  listSessions,
+  restoreSession,
+  saveBefore,
+  startSession,
+  type UndoSession,
+} from "./lib/undo";
+import {
   atcConfig,
   commandNameOf,
   recordUsage,
@@ -294,7 +302,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.15.0";
+export const cliVersion = "0.16.0";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -422,6 +430,7 @@ export const commandNames = [
   "osq",
   "usage",
   "fix",
+  "undo",
   "telemetry status",
   "telemetry on",
   "telemetry off",
@@ -545,6 +554,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   osq: "emit",
   usage: "query",
   fix: "change",
+  undo: "change",
   "telemetry status": "query",
   "telemetry on": "change",
   "telemetry off": "change",
@@ -3319,16 +3329,34 @@ function existsSyncDir(path: string): boolean {
   }
 }
 
-async function applyAll(steps: readonly Step[]): Promise<void> {
+async function applyAll(
+  steps: readonly Step[],
+  undoRoot?: string,
+): Promise<void> {
+  const session = undoRoot ? await startSession(undoRoot) : undefined;
+  try {
+    await applyAllSteps(steps, session);
+  } finally {
+    if (undoRoot && session) await finishSession(undoRoot, session);
+  }
+}
+
+async function applyAllSteps(
+  steps: readonly Step[],
+  session: UndoSession | undefined,
+): Promise<void> {
   for (const step of steps) {
     switch (step.kind) {
       case "directory":
+        await applyFileStep(step);
+        break;
       case "file":
       case "seed":
       case "block":
       case "json-fill":
       case "toml-fill":
       case "remove":
+        if (session) await saveBefore(session, step.path);
         await applyFileStep(step);
         break;
       case "tools": {
@@ -9005,7 +9033,7 @@ export async function buildCli(
           if (clack.isCancel(ok) || !ok)
             throw new UsageError("Nothing was changed.");
         }
-        await applyAll(steps);
+        await applyAll(steps, join(ctx.stateDir, "undo"));
         if (o.json)
           console.log(
             JSON.stringify(
@@ -9560,6 +9588,15 @@ export async function buildCli(
     );
 
   program
+    .command("undo")
+    .description(
+      "Put the files the last apply changed back as they were (tools it installed stay)",
+    )
+    .option("--list", "list the saved runs, newest first")
+    .option("--yes", "do not ask first")
+    .action((o: { list?: boolean; yes?: boolean }) => undo(ctx, o));
+
+  program
     .command("fix")
     .description(
       "Put right the doctor findings that one confirmation can fix (today: Windows long paths, asking Windows to confirm)",
@@ -9981,6 +10018,38 @@ async function fix(
     } else say(`${item.id}: done`, "success");
   }
   if (failed) throw new Error(`${failed} fix(es) did not complete.`);
+}
+
+async function undo(
+  ctx: Context,
+  options: { list?: boolean; yes?: boolean },
+): Promise<void> {
+  const root = join(ctx.stateDir, "undo");
+  const names = await listSessions(root);
+  if (options.list) {
+    for (const name of names.slice().reverse()) console.log(name);
+    if (!names.length) say("Nothing to undo.", "pending");
+    return;
+  }
+  const latest = names.at(-1);
+  if (!latest) return say("Nothing to undo. No changes needed.", "success");
+  if (!options.yes) {
+    if (!process.stdin.isTTY)
+      throw new UsageError(
+        "workshop undo puts files back as they were before the last apply. Re-run in a terminal, or add --yes.",
+      );
+    const clack = await prompts();
+    const answer = await clack.confirm({
+      message: `Put back the files changed by the apply from ${latest}?`,
+    });
+    if (clack.isCancel(answer) || answer !== true) return;
+  }
+  const done = await restoreSession(root, latest);
+  for (const path of done) say(tilde(ctx, path), "success");
+  say(
+    `Put ${done.length} file(s) back. Tools that apply installed stay installed.`,
+    "success",
+  );
 }
 
 /** What a person can pick when they type `workshop` alone in a terminal: plain words, each one a real command. */
