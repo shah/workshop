@@ -285,7 +285,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.12.7";
+export const cliVersion = "0.12.8";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -3856,10 +3856,6 @@ export const pwshHelpers: ReadonlyArray<readonly [string, string]> = [
     "touch",
     "param([Parameter(Mandatory, ValueFromRemainingArguments)][string[]]$Path) foreach ($f in $Path) { if (Test-Path -LiteralPath $f) { (Get-Item -LiteralPath $f).LastWriteTime = Get-Date } else { New-Item -ItemType File -Path $f | Out-Null } }",
   ],
-  [
-    "which",
-    'param([Parameter(Mandatory)][string]$Name) $c = Get-Command $Name -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { if ($c.Source) { $c.Source } else { $c.Definition } } else { Write-Error "$Name not found" }',
-  ],
   ["open", "param([string]$Path = '.') Invoke-Item -LiteralPath $Path"],
   ["path", "$env:PATH -split [IO.Path]::PathSeparator"],
   [
@@ -3883,9 +3879,6 @@ export const pwshHelpers: ReadonlyArray<readonly [string, string]> = [
     'param([string]$Name) $root = if ($env:WORKSPACES_HOME) { $env:WORKSPACES_HOME } else { Join-Path $HOME \'workspaces\' }; if (-not (Test-Path -LiteralPath $root)) { Write-Warning "No workspaces folder yet: $root"; return }; if (-not $Name) { Set-Location -LiteralPath $root; return }; $found = [Collections.Generic.List[string]]::new(); $walk = { param($dir, $depth) if ($depth -gt 6) { return }; foreach ($d in Get-ChildItem -LiteralPath $dir -Directory -Force -ErrorAction SilentlyContinue) { if ($d.Name -eq \'.git\') { continue }; if (Test-Path -LiteralPath (Join-Path $d.FullName \'.git\')) { $found.Add($d.FullName) } else { & $walk $d.FullName ($depth + 1) } } }; & $walk $root 1; $exact = @($found | Where-Object { (Split-Path $_ -Leaf) -eq $Name }); $hits = @(if ($exact.Count) { $exact } else { $found | Where-Object { $_ -like "*$Name*" } }); if ($hits.Count -eq 1) { Set-Location -LiteralPath $hits[0] } elseif ($hits.Count -gt 1) { if (Get-Command fzf -CommandType Application -ErrorAction SilentlyContinue) { $pick = $hits | fzf --height 40% --reverse; if ($pick) { Set-Location -LiteralPath $pick } } else { Write-Warning "Several match $Name"; $hits } } else { Write-Warning "No checkout matches $Name" }',
   ],
   ["g", "git @args"],
-  ["gs", "git status -sb @args"],
-  ["gd", "git diff @args"],
-  ["gds", "git diff --staged @args"],
   ["gaa", "git add --all @args"],
   ["gcmsg", "git commit -m @args"],
   ["gco", "git checkout @args"],

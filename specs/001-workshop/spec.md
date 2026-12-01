@@ -549,7 +549,7 @@ run changes nothing.
 - **FR-106**: In an interactive PowerShell, `workshop shell pwsh` MUST also set console output to
   UTF-8 without a BOM, bind the PSReadLine editing keys (Ctrl+d exits on an empty line,
   Tab shows a menu, Up and Down search history, the usual Ctrl and Alt line-editing keys),
-  and define small helpers (`..`, `up`, `touch`, `which`, `open`, `path`, `ports`,
+  and define small helpers (`..`, `up`, `touch`, `open`, `path`, `ports`,
   `killall`, `export`, `unset`, `wcd` to jump to a checkout under the workspaces root, and the short git names) only where nothing by that name
   exists. None of it MUST run when an agent drives the shell.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
