@@ -62,7 +62,7 @@ mise installs everything else (Bun, Oh My Posh, your tools) into your account.`)
       ["Bootstrap download cache", `\`$XDG_CACHE_HOME/workshop/\``],
       ["Workspaces root and this repository's checkout", `\`$WORKSPACES_HOME\`, default \`~/workspaces\` (\`~/Work\` on Omarchy); \`workshop git clone shah\``],
       ["One marked startup block per shell", `\`~/.bashrc\`, \`\${ZDOTDIR:-~}/.zshrc\`, your PowerShell profile, and \`$XDG_CONFIG_HOME/fish/conf.d/workshop.fish\``],
-      ["Claude Code and Codex user defaults", `Fills only unset keys in \`~/.claude/settings.json\` and \`~/.codex/config.toml\`, plus a short guidance block`],
+      ["Claude Code and Codex user defaults", `Writes \`~/.claude/settings.json\` and \`~/.codex/config.toml\` only when they do not exist (an existing file is never changed; \`doctor\` prints suggested settings), plus a short guidance block`],
     ],
   ),
   p(`Paths follow the XDG Base Directory spec strictly, on every OS including

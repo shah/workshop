@@ -2754,37 +2754,101 @@ export function fillDefaults(
   return next;
 }
 
-export function claudeSettings(
-  previous: string | undefined,
-): string | undefined {
-  const current: unknown = previous?.trim() ? JSON.parse(previous) : {};
-  if (!isObject(current))
-    throw new Error("Claude Code settings.json must hold a JSON object.");
-  const sandboxOff =
-    isObject(current["sandbox"]) && current["sandbox"]["enabled"] === false;
-  const defaults: JsonObject = {
+/**
+ * Claude Code's sandbox runs on macOS, Linux and WSL2 (the last two need bubblewrap
+ * and socat). Native Windows has none, and a strict sandbox there refuses every command.
+ */
+export function sandboxCapable(
+  platform: Platform,
+  has: (tool: string) => boolean,
+): boolean {
+  switch (platform) {
+    case "macos":
+      return true;
+    case "linux":
+    case "wsl":
+      return has("bwrap") && has("socat");
+    case "windows":
+      return false;
+    default:
+      return assertNever(platform);
+  }
+}
+
+/** The settings workshop would give Claude Code. The sandbox block only where it can run. */
+export function claudeDefaults(sandbox: boolean): JsonObject {
+  return {
     permissions: { defaultMode: "acceptEdits" },
-    ...(sandboxOff
-      ? {}
-      : {
+    ...(sandbox
+      ? {
           sandbox: {
             enabled: true,
             autoAllowBashIfSandboxed: true,
             allowUnsandboxedCommands: false,
             network: { allowedDomains: claudeNetworkDomains },
           },
-        }),
+        }
+      : {}),
   };
-  const next = fillDefaults(current, defaults);
-  return Bun.deepEquals(next, current)
-    ? previous
-    : JSON.stringify(next, null, 2) + "\n";
 }
 
-export function codexConfig(previous: string | undefined): string | undefined {
-  const text = previous ?? "";
+/**
+ * workshop writes Claude Code's settings.json only when the file does not exist.
+ * An existing file is never touched (returned as is); `claudeSuggestion` says what
+ * could be added.
+ */
+export function claudeSettings(
+  previous: string | undefined,
+  sandbox: boolean,
+): string | undefined {
+  if (previous !== undefined) return previous;
+  return JSON.stringify(claudeDefaults(sandbox), null, 2) + "\n";
+}
+
+/** The part of `defaults` that `current` lacks, as an object, or undefined when nothing is missing. */
+export function missingKeys(
+  current: JsonObject,
+  defaults: JsonObject,
+): JsonObject | undefined {
+  const out: JsonObject = {};
+  for (const [key, value] of Object.entries(defaults)) {
+    const have = current[key];
+    if (have === undefined) out[key] = value;
+    else if (isObject(have) && isObject(value)) {
+      const inner = missingKeys(have, value);
+      if (inner) out[key] = inner;
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** For an existing settings.json: the keys workshop would suggest adding (compact JSON), if any. */
+export function claudeSuggestion(
+  previous: string,
+  sandbox: boolean,
+): string | undefined {
+  if (!previous.trim()) return undefined;
+  const current: unknown = JSON.parse(previous);
+  if (!isObject(current)) return undefined;
+  const missing = missingKeys(current, claudeDefaults(sandbox));
+  return missing ? JSON.stringify(missing) : undefined;
+}
+
+/** A strict sandbox on a platform that has none refuses every command the agent runs. */
+export function claudeSandboxTrap(previous: string, sandbox: boolean): boolean {
+  if (sandbox || !previous.trim()) return false;
+  const current: unknown = JSON.parse(previous);
+  if (!isObject(current) || !isObject(current["sandbox"])) return false;
+  return (
+    current["sandbox"]["enabled"] === true &&
+    current["sandbox"]["allowUnsandboxedCommands"] === false
+  );
+}
+
+/** The Codex defaults a config lacks, as TOML text, or undefined when nothing is missing. */
+export function codexSuggestion(text: string): string | undefined {
   const current = Bun.TOML.parse(text) as JsonObject;
-  if (current["default_permissions"] !== undefined) return previous; // profile-based setup: leave alone
+  if (current["default_permissions"] !== undefined) return undefined; // profile-based setup
   const add: string[] = [];
   if (current["approval_policy"] === undefined)
     add.push('approval_policy = "never"');
@@ -2794,19 +2858,17 @@ export function codexConfig(previous: string | undefined): string | undefined {
   const table =
     mode === "workspace-write" &&
     current["sandbox_workspace_write"] === undefined;
-  if (!add.length && !table) return previous;
-  let next = add.length
-    ? `# workshop defaults: fills unset keys only\n${add.join("\n")}\n\n${text}`
-    : text;
-  if (table)
-    next = `${next}${next === "" || next.endsWith("\n") ? "" : "\n"}\n[sandbox_workspace_write]\nnetwork_access = true\n`;
-  const parsed = Bun.TOML.parse(next) as JsonObject;
-  for (const [key, value] of Object.entries(current))
-    if (!Bun.deepEquals(parsed[key], value))
-      throw new Error(
-        "Could not add Codex defaults without changing existing settings.",
-      );
-  return next;
+  if (!add.length && !table) return undefined;
+  const lines = add.join("\n");
+  const block = "[sandbox_workspace_write]\nnetwork_access = true";
+  return table ? (lines ? `${lines}\n\n${block}` : block) : lines;
+}
+
+/** Like Claude's: written only when config.toml does not exist; an existing file is returned as it is. */
+export function codexConfig(previous: string | undefined): string | undefined {
+  if (previous !== undefined) return previous;
+  const defaults = codexSuggestion("");
+  return defaults === undefined ? undefined : `${defaults}\n`;
 }
 
 /** Atuin settings workshop fills when they are unset: local history only, quiet, secrets kept out. */
@@ -2976,7 +3038,10 @@ async function planAgentDefaults(
   if (want("claude", claudeDir)) {
     const settingsPath = join(claudeDir, "settings.json");
     const previous = await readText(settingsPath);
-    const next = claudeSettings(previous);
+    const next = claudeSettings(
+      previous,
+      sandboxCapable(ctx.platform, (tool) => !!Bun.which(tool, { PATH })),
+    );
     if (next !== undefined && next !== previous)
       steps.push(
         ...(await contentStep(
@@ -2984,7 +3049,7 @@ async function planAgentDefaults(
           settingsPath,
           next,
           0o644,
-          "Claude Code defaults (unset keys only)",
+          "Claude Code defaults (written only because no settings file exists)",
         )),
       );
     const memory = join(claudeDir, "CLAUDE.md");
@@ -3014,7 +3079,7 @@ async function planAgentDefaults(
           configPath,
           next,
           0o644,
-          "Codex defaults (unset keys only)",
+          "Codex defaults (written only because no config file exists)",
         )),
       );
     const override = join(codexDir, "AGENTS.override.md");
@@ -4749,6 +4814,80 @@ export function miseAdvice(platform: Platform): string {
     : `mise: workshop installs its own pinned mise. Run: curl -fsSL ${base}/bootstrap.sh | sh`;
 }
 
+/** Read-only: settings.json is never edited once it exists; say what could be added, and flag a sandbox trap. */
+async function claudeSettingsChecks(
+  ctx: Context,
+  config: WorkshopConfig,
+  checks: Check[],
+  next: NextStep[],
+): Promise<void> {
+  if ((config.agents?.claude?.kind ?? "defaults") !== "defaults") return;
+  const claudeDir = ctx.env["CLAUDE_CONFIG_DIR"] || join(ctx.home, ".claude");
+  const file = join(claudeDir, "settings.json");
+  const previous = await readText(file);
+  if (previous === undefined) return;
+  const PATH = ctx.env["PATH"] ?? "";
+  const sandbox = sandboxCapable(
+    ctx.platform,
+    (tool) => !!Bun.which(tool, { PATH }),
+  );
+  try {
+    if (claudeSandboxTrap(previous, sandbox)) {
+      checks.push({
+        check: "claude sandbox",
+        status: "warn",
+        detail: `${tilde(ctx, file)} turns on a strict sandbox (enabled, no unsandboxed commands), which this ${ctx.platform} machine cannot run, so every command an agent runs is refused`,
+      });
+      next.push({
+        title: `Turn the sandbox off in ${tilde(ctx, file)} (workshop never edits this file):`,
+        command: '{ "sandbox": { "enabled": false } }',
+      });
+    }
+    const suggestion = claudeSuggestion(previous, sandbox);
+    if (suggestion)
+      next.push({
+        title: `${tilde(ctx, file)} exists, so workshop left it alone. Keys it would suggest (merge by hand if you want them):`,
+        command: suggestion,
+      });
+  } catch {
+    checks.push({
+      check: "claude settings",
+      status: "warn",
+      detail: `${tilde(ctx, file)} is not valid JSON; workshop left it alone`,
+    });
+  }
+}
+
+/** Read-only: Codex's config.toml is never edited once it exists; say what could be added. */
+async function codexSettingsChecks(
+  ctx: Context,
+  config: WorkshopConfig,
+  checks: Check[],
+  next: NextStep[],
+): Promise<void> {
+  if ((config.agents?.codex?.kind ?? "defaults") !== "defaults") return;
+  const file = join(
+    ctx.env["CODEX_HOME"] || join(ctx.home, ".codex"),
+    "config.toml",
+  );
+  const previous = await readText(file);
+  if (previous === undefined) return;
+  try {
+    const suggestion = codexSuggestion(previous);
+    if (suggestion)
+      next.push({
+        title: `${tilde(ctx, file)} exists, so workshop left it alone. Settings it would suggest (add by hand if you want them):`,
+        command: suggestion.replaceAll("\n", "\n   "),
+      });
+  } catch {
+    checks.push({
+      check: "codex config",
+      status: "warn",
+      detail: `${tilde(ctx, file)} is not valid TOML; workshop left it alone`,
+    });
+  }
+}
+
 async function doctor(ctx: Context): Promise<{
   checks: Check[];
   advice: string[];
@@ -4980,6 +5119,9 @@ async function doctor(ctx: Context): Promise<{
       }
     }
   }
+
+  await claudeSettingsChecks(ctx, config, checks, next);
+  await codexSettingsChecks(ctx, config, checks, next);
 
   const advice: string[] = [];
   const hasSudo = isWindows || !!Bun.which("sudo", { PATH: envPath });
