@@ -1598,6 +1598,33 @@ echo "__fzf_select__() { :; }; fzf-file-widget() { :; }; echo fzf-init-ran $1"
         pwsh.includes("-PredictionViewStyle ListView") &&
           pwsh.includes("2.2.0"),
       );
+      if (Bun.which("pwsh")) {
+        // A handler that was there before ours (mise installs one) must still be called, not break every lookup.
+        const hintFile = join(root, "hint-test.ps1");
+        const interactive =
+          "-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected";
+        await writeFile(
+          hintFile,
+          `$ExecutionContext.InvokeCommand.CommandNotFoundAction = [EventHandler[Management.Automation.CommandLookupEventArgs]]{ param($s, $e) [Console]::Error.WriteLine("previous saw " + $e.CommandName) }\n${pwsh.replaceAll(interactive, "$true")}\nhtop\nnosuchthing\n"errors " + $Error.Count\n`,
+        );
+        const hinted = sh([
+          "pwsh",
+          "-NoProfile",
+          "-NonInteractive",
+          "-File",
+          hintFile,
+        ]);
+        check(
+          "pwsh hints at a Unix command and still calls the handler that was there before",
+          hinted.out.includes("errors 2") &&
+            hinted.err.includes("workshop: htop is not a PowerShell command") &&
+            hinted.err.includes("previous saw nosuchthing") &&
+            !hinted.err.includes(
+              "is not recognized as a name of a cmdlet, function, script file, or executable program.\nSystem.",
+            ),
+          hinted.out + hinted.err,
+        );
+      }
       const agentOut = cli(["shell", "bash"], undefined, {
         ...ae,
         CLAUDECODE: "1",

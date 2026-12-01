@@ -310,7 +310,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.16";
+export const cliVersion = "0.19.17";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4072,7 +4072,7 @@ export function pwshExtrasLines(
       .map(([name, hint]) => `${quotePwsh(name)} = ${quotePwsh(hint)}`)
       .join(
         "; ",
-      )} }; $ExecutionContext.InvokeCommand.CommandNotFoundAction = { param($sender, $e) if ($__workshopHints.ContainsKey($e.CommandName)) { [Console]::Error.WriteLine("workshop: $($e.CommandName) is not a PowerShell command. Try: $($__workshopHints[$e.CommandName])") } elseif ($__workshopPrev) { & $__workshopPrev $sender $e } }.GetNewClosure() } catch {} }`,
+      )} }; $ExecutionContext.InvokeCommand.CommandNotFoundAction = { param($sender, $e) if ($__workshopHints.ContainsKey($e.CommandName)) { [Console]::Error.WriteLine("workshop: $($e.CommandName) is not a PowerShell command. Try: $($__workshopHints[$e.CommandName])") } elseif ($__workshopPrev) { $__workshopPrev.Invoke($sender, $e) } }.GetNewClosure() } catch {} }`,
     ...pwshHelpers.map(
       ([name, body]) =>
         `if (${undefinedCommand(name)}) { function global:${name} { ${body} } }`,
