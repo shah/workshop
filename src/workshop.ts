@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.5";
+export const cliVersion = "0.19.6";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4796,6 +4796,8 @@ export function secretsFile(ctx: Context): string {
 
 /** mise's default age key path, so mise needs no setting to find it. */
 function ageKeyFile(ctx: Context): string {
+  const custom = ctx.env["SOPS_AGE_KEY_FILE"];
+  if (custom) return custom;
   return join(dirname(dirname(ctx.miseToolsFile)), "age.txt");
 }
 
@@ -5078,6 +5080,34 @@ const tools: Tool[] = [
       winget: "osquery.osquery",
       fallback:
         "download it from https://osquery.io/downloads (on macOS: brew install --cask osquery)",
+    },
+  },
+  {
+    name: "sops",
+    mise: "aqua:getsops/sops",
+    purpose: "encrypted secrets (workshop config set-secret)",
+    required: false,
+    advice: {
+      brew: "sops",
+      winget: "Mozilla.sops",
+      pacman: "sops",
+      omarchy: "sops",
+    },
+  },
+  {
+    name: "age",
+    mise: "aqua:FiloSottile/age",
+    purpose: "the key that opens those secrets",
+    required: false,
+    advice: {
+      apt: "age",
+      dnf: "age",
+      pacman: "age",
+      apk: "age",
+      zypper: "age",
+      brew: "age",
+      winget: "FiloSottile.age",
+      omarchy: "age",
     },
   },
   {
@@ -5623,6 +5653,22 @@ async function doctor(ctx: Context): Promise<{
   const synced = oneDriveNotice(ctx);
   if (synced)
     checks.push({ check: "pwsh profile", status: "warn", detail: synced });
+  if (existsSync(secretsFile(ctx))) {
+    const key = ageKeyFile(ctx);
+    checks.push(
+      existsSync(key)
+        ? {
+            check: "age key",
+            status: "ok",
+            detail: `${tilde(ctx, key)} opens ${tilde(ctx, secretsFile(ctx))}`,
+          }
+        : {
+            check: "age key",
+            status: "warn",
+            detail: `${tilde(ctx, secretsFile(ctx))} exists but its age key ${tilde(ctx, key)} does not; restore the key from your password manager or vault (or set SOPS_AGE_KEY_FILE)`,
+          },
+    );
+  }
   checks.push({
     check: "telemetry",
     status: "ok",

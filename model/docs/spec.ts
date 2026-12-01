@@ -565,6 +565,8 @@ colors; \`--open\` opens it with the system's default program. The pure parts MU
   fr("FR-115", `In interactive sessions only, PowerShell MUST print a one-line hint when a Unix command is
 mistyped and absent, and bash and zsh MUST print one when a Windows command is. A hint MUST never run
 anything, and MUST chain to any handler already installed.`),
+  fr("FR-116", `\`sops\` and \`age\` MUST be optional tools that mise installs, and \`workshop doctor\`
+MUST warn when a secrets file exists without its age key (\`SOPS_AGE_KEY_FILE\`, else mise's default path).`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it
 writes to is inside OneDrive (and \`apply\` MUST say so when it changes anything), and
 when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or
