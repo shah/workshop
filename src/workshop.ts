@@ -311,7 +311,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.22";
+export const cliVersion = "0.19.23";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -10515,10 +10515,10 @@ export const fixables: readonly Fixable[] = [
     // Start-Process -Verb RunAs shows Windows' own confirmation; nothing runs elevated without it.
     run: () =>
       run([
-        "powershell",
+        "pwsh",
         "-NoProfile",
         "-Command",
-        `Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile','-Command',"Set-ItemProperty '${longPathsKey}' LongPathsEnabled 1 -Type DWord"`,
+        `Start-Process pwsh -Verb RunAs -Wait -ArgumentList '-NoProfile','-Command',"Set-ItemProperty '${longPathsKey}' LongPathsEnabled 1 -Type DWord"`,
       ]),
   },
 ];
