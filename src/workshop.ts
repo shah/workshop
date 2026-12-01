@@ -285,7 +285,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.12.6";
+export const cliVersion = "0.12.7";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -3877,6 +3877,10 @@ export const pwshHelpers: ReadonlyArray<readonly [string, string]> = [
   [
     "unset",
     'param([Parameter(Mandatory)][string]$Name) Remove-Item -Path "Env:$Name" -ErrorAction SilentlyContinue',
+  ],
+  [
+    "wcd",
+    'param([string]$Name) $root = if ($env:WORKSPACES_HOME) { $env:WORKSPACES_HOME } else { Join-Path $HOME \'workspaces\' }; if (-not (Test-Path -LiteralPath $root)) { Write-Warning "No workspaces folder yet: $root"; return }; if (-not $Name) { Set-Location -LiteralPath $root; return }; $found = [Collections.Generic.List[string]]::new(); $walk = { param($dir, $depth) if ($depth -gt 6) { return }; foreach ($d in Get-ChildItem -LiteralPath $dir -Directory -Force -ErrorAction SilentlyContinue) { if ($d.Name -eq \'.git\') { continue }; if (Test-Path -LiteralPath (Join-Path $d.FullName \'.git\')) { $found.Add($d.FullName) } else { & $walk $d.FullName ($depth + 1) } } }; & $walk $root 1; $exact = @($found | Where-Object { (Split-Path $_ -Leaf) -eq $Name }); $hits = @(if ($exact.Count) { $exact } else { $found | Where-Object { $_ -like "*$Name*" } }); if ($hits.Count -eq 1) { Set-Location -LiteralPath $hits[0] } elseif ($hits.Count -gt 1) { if (Get-Command fzf -CommandType Application -ErrorAction SilentlyContinue) { $pick = $hits | fzf --height 40% --reverse; if ($pick) { Set-Location -LiteralPath $pick } } else { Write-Warning "Several match $Name"; $hits } } else { Write-Warning "No checkout matches $Name" }',
   ],
   ["g", "git @args"],
   ["gs", "git status -sb @args"],
