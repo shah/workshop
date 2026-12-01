@@ -545,7 +545,7 @@ run changes nothing.
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or
   starship), naming the file and line. After `apply`, `doctor` MUST find the tools mise
   just installed even though this process's PATH predates them, and the `tools` step
-  MUST run from the home folder, install one tool at a time on Windows, and try a failed `mise install` up to two more times.
+  MUST run from the home folder, and try a failed `mise install` up to two more times.
 - **FR-103**: `workshop ssh discover` MUST find SSH servers from the neighbour table,
   configured IPv4 blocks (each at most 1024 addresses) and, when configured, a UniFi
   console's local API (private IPv4 only, key from an environment variable, never

@@ -3306,22 +3306,18 @@ async function applyAll(steps: readonly Step[]): Promise<void> {
             `${step.label}: ${step.binary} is mise ${have ?? "of an unknown version"}, and workshop needs ${minimumMise} or newer. Update it (\`mise self-update\`, or your package manager), or remove it so the bootstrap's copy is used.`,
           );
         // Always from the home folder (step.cwd), so no project's mise.toml or lockfile applies.
-        // A download that fails (a GitHub hiccup or rate limit) gets two more tries; mise
-        // skips what it already installed, so a retry only redoes what failed. On Windows
-        // the installs run one at a time (`--jobs 1`): parallel installs there sometimes
-        // saved a damaged download ("Checksum mismatch", "failed to iterate over archive")
-        // in 3 to 5 of 10 clean runs, and `--jobs 1` had none in 10.
+        // A download that fails (a GitHub hiccup or a damaged file from its download servers,
+        // which on Windows hits several tools at once about half the time in clean runs)
+        // gets two more tries; mise skips what it already installed, so a retry only redoes
+        // what failed. `--jobs 1` was tried and did not help.
         const install = () =>
-          Bun.spawnSync(
-            [step.binary, "install", ...(isWindows ? ["--jobs", "1"] : [])],
-            {
-              env: step.env,
-              cwd: step.cwd,
-              stdin: "ignore",
-              stdout: 2, // progress goes to stderr, keeping --json stdout clean
-              stderr: 2,
-            },
-          );
+          Bun.spawnSync([step.binary, "install"], {
+            env: step.env,
+            cwd: step.cwd,
+            stdin: "ignore",
+            stdout: 2, // progress goes to stderr, keeping --json stdout clean
+            stderr: 2,
+          });
         let r = install();
         for (let again = 0; again < 2 && r.exitCode !== 0; again++) {
           console.error(
