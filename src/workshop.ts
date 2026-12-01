@@ -311,7 +311,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.23";
+export const cliVersion = "0.19.24";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -698,6 +698,8 @@ function capture(
     env: options.env ?? process.env,
     stdout: "pipe",
     stderr: "pipe",
+    // A console program started from a process without a console would open its own window.
+    windowsHide: true,
   });
   return result.exitCode === 0 ? result.stdout.toString().trim() : undefined;
 }
@@ -7328,7 +7330,15 @@ async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
       const child = spawnChild(
         self[0]!,
         [...self.slice(1), "update", "--check", "--quiet"],
-        { env: ctx.env, detached: true, stdio: "ignore", windowsHide: true },
+        {
+          env: ctx.env,
+          // On Windows "detached" means no console at all, so every program the
+          // check starts (git, pwsh) would open a window of its own. A hidden
+          // console, inherited by those programs, keeps them invisible.
+          detached: process.platform !== "win32",
+          stdio: "ignore",
+          windowsHide: true,
+        },
       );
       child.unref();
     }
