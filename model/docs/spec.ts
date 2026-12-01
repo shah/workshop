@@ -569,6 +569,8 @@ anything, and MUST chain to any handler already installed.`),
 MUST warn when a secrets file exists without its age key (\`SOPS_AGE_KEY_FILE\`, else mise's default path).`),
   fr("FR-117", `\`workshop git add PATH\`, where PATH is the top of an existing checkout, MUST register it
 where it is and MUST NOT clone a copy.`),
+  fr("FR-118", `A repository registry name MUST be allowed to start with a dot (the \`.github\` repository),
+and MUST NOT be \`.\` or \`..\`.`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it
 writes to is inside OneDrive (and \`apply\` MUST say so when it changes anything), and
 when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

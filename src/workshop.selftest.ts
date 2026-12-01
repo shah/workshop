@@ -3250,6 +3250,17 @@ export const about = { title: "Mine", summary: "My own profile.", use: "Nothing 
       g4.out + g4.err,
     );
     cli(["git", "remove", "lone-checkout"]);
+    const dot = cli(["git", "add", "--no-clone", "example/.github"]);
+    check(
+      "git add accepts the .github repository name",
+      dot.code === 0 && dot.out.includes("Registered .github"),
+      dot.out + dot.err,
+    );
+    check(
+      "git add still rejects . and .. as names",
+      cli(["git", "add", "--no-clone", "--name", "..", "example/x"]).code !== 0,
+    );
+    cli(["git", "remove", ".github"]);
     const expected = join(home, "workspaces", "local", "fixture");
     check(
       "git path follows $WORKSPACES_HOME/local/<name>",
