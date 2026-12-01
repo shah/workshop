@@ -429,9 +429,9 @@ export const commandNames = [
   "ux fonts install",
   "signin",
   "osq",
-  "usage",
-  "fix",
   "undo",
+  "fix",
+  "usage",
   "telemetry status",
   "telemetry on",
   "telemetry off",
@@ -10370,8 +10370,14 @@ async function recordCommandUsage(
 ): Promise<void> {
   try {
     const ctx = makeContext();
-    // `shell` runs at every shell start and is not a thing the person did.
-    if (argv[0] === "shell" || !telemetryEnabled(ctx)) return;
+    // `shell` runs at every shell start and is not a thing the person did, and
+    // `uninstall` just deleted the folder these records would go into.
+    if (
+      argv[0] === "shell" ||
+      argv[0] === "uninstall" ||
+      !telemetryEnabled(ctx)
+    )
+      return;
     await recordUsage(usageFiles(ctx.stateDir), {
       startedAt: startedAt.toISOString(),
       command: commandNameOf(argv, commandNames),
