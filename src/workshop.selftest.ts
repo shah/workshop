@@ -3692,6 +3692,45 @@ export const hooks = [
       );
     }
 
+    // F1: Bun already present, mise not on PATH: the bootstrap still installs its pinned mise.
+    if (process.platform !== "win32" && Bun.which("sh")) {
+      const noMiseHome = join(root, "boot-nomise");
+      await mkdir(noMiseHome);
+      const withBun = baseEnv(noMiseHome);
+      const miseDir = dirname(realMise);
+      const kept = (withBun["PATH"] ?? "")
+        .split(delimiter)
+        .filter((d) => d !== miseDir && !existsSync(join(d, "mise")));
+      const noMise = { ...withBun, PATH: kept.join(delimiter) };
+      if (!Bun.which("mise", { PATH: noMise["PATH"] ?? "" })) {
+        const bunHere = join(noMiseHome, "bunbin");
+        await mkdir(bunHere);
+        await symlink(process.execPath, join(bunHere, "bun"));
+        const env1 = {
+          ...noMise,
+          PATH: `${bunHere}${delimiter}${noMise["PATH"]}`,
+        };
+        const r = sh(
+          ["sh", join(workshop, "..", "install", "bootstrap.sh")],
+          root,
+          env1,
+        );
+        check(
+          "bootstrap.sh installs its pinned mise even when Bun is already present",
+          existsSync(
+            join(noMiseHome, ".local", "share", "workshop", "bin", "mise"),
+          ),
+          r.out + r.err,
+        );
+      }
+    }
+    check(
+      "mise advice names the bootstrap, never a package manager",
+      mod.miseAdvice("windows").includes("bootstrap.ps1") &&
+        mod.miseAdvice("linux").includes("bootstrap.sh") &&
+        !mod.miseAdvice("linux").includes("winget"),
+    );
+
     // bootstrap.ps1 from this checkout, twice, in a fresh HOME (PowerShell 7 on any OS).
     if (Bun.which("pwsh")) {
       const psHome = join(root, "ps-home");
