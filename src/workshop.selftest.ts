@@ -3872,7 +3872,9 @@ export const hooks = [
         mod.promptInitLine("# starship init\nGet-Date\n") === undefined,
     );
 
-    if (Bun.which("pwsh")) {
+    // pwsh on Windows keeps its profile under Documents, not $XDG_CONFIG_HOME, so this
+    // fixture only models Linux and macOS; the Windows case is checked on a real Windows machine.
+    if (Bun.which("pwsh") && process.platform !== "win32") {
       const syncHome = join(root, "onedrive-home");
       const syncConfig = join(syncHome, "OneDrive", "config");
       const profiles = join(syncConfig, "powershell");
