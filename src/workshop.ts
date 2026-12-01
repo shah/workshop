@@ -154,8 +154,7 @@ import {
 export type Platform = "linux" | "wsl" | "macos" | "windows";
 export type Shell = "bash" | "zsh" | "fish" | "pwsh";
 export type AliasValue =
-  | string
-  | { posix?: string; fish?: string; pwsh?: string };
+  string | { posix?: string; fish?: string; pwsh?: string };
 /** Oh My Posh, installed through mise (latest); `tools: { "oh-my-posh": false }` leaves it out. */
 export type Prompt = { kind: "oh-my-posh"; theme?: string } | { kind: "none" };
 export type AgentDefaults = { kind: "defaults" } | { kind: "off" };
@@ -5595,14 +5594,12 @@ const pinList = (): Pin[] => [
     checksums:
       "the release's SHASUMS256.txt; MISE_VERSION and the per-platform checksums in install/bootstrap.sh and install/bootstrap.ps1",
   },
-  ...Object.entries(dependencies).map(
-    ([name, version]): Pin => ({
-      name,
-      version,
-      source: { kind: "npm", name },
-      checksums: "npm's lockfile integrity; `dependencies` in src/workshop.ts",
-    }),
-  ),
+  ...Object.entries(dependencies).map(([name, version]): Pin => ({
+    name,
+    version,
+    source: { kind: "npm", name },
+    checksums: "npm's lockfile integrity; `dependencies` in src/workshop.ts",
+  })),
 ];
 
 async function pins(online: boolean, json: boolean): Promise<void> {
@@ -5944,8 +5941,7 @@ export function commandInfos(
 
 /** The git checkout this running workshop.ts lives in, or nothing when it runs from the installed copy. */
 export function sourceCheckout():
-  | { path: string; revision: string }
-  | undefined {
+  { path: string; revision: string } | undefined {
   const top = capture([
     "git",
     "-C",
@@ -6221,14 +6217,12 @@ export function updateNotice(
   installed: string | undefined,
   color = false,
 ): string | undefined {
-  if (
-    !(
-      u.kind === "checked" &&
-      installed &&
-      u.installed === installed &&
-      u.latest !== installed
-    )
-  )
+  if (!(
+    u.kind === "checked" &&
+    installed &&
+    u.installed === installed &&
+    u.latest !== installed
+  ))
     return undefined;
   const c = (code: string, t: string) =>
     color ? `\x1b[${code}m${t}\x1b[0m` : t;
@@ -9398,13 +9392,11 @@ function writeSynchronously(): void {
         try {
           done += writeSync(fd, bytes, done);
         } catch (error) {
-          if (
-            !(
-              error instanceof Error &&
-              "code" in error &&
-              error.code === "EAGAIN"
-            )
-          )
+          if (!(
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "EAGAIN"
+          ))
             return;
         }
       }
