@@ -310,7 +310,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.15";
+export const cliVersion = "0.19.16";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -5723,6 +5723,23 @@ async function doctor(ctx: Context): Promise<{
         status: "warn",
         detail: `${tilde(ctx, root)} is inside OneDrive (${tilde(ctx, inCloud)}); \`workshop git clone\` refuses it. Set $WORKSPACES_HOME to a folder outside OneDrive`,
       });
+    if (!inCloud) {
+      // A Dev Drive (ReFS, Windows 11 23H2+) makes git and node_modules faster; this only says so.
+      const drive = /^[A-Za-z]:/.exec(root)?.[0];
+      const report = drive
+        ? capture(["fsutil", "devdrv", "query", drive], {
+            env: cleanEnv(ctx.env),
+          })
+        : undefined;
+      if (report !== undefined)
+        checks.push({
+          check: "dev drive",
+          status: "ok",
+          detail: /trusted developer volume/i.test(report)
+            ? `${tilde(ctx, root)} is on a Dev Drive`
+            : `${tilde(ctx, root)} is on a normal volume; a Dev Drive (Settings > System > Storage > Advanced storage settings > Disks & volumes) makes git and node_modules faster. Optional`,
+        });
+    }
     const policy = capture([
       "powershell",
       "-NoProfile",
