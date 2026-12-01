@@ -1601,13 +1601,17 @@ echo "__fzf_select__() { :; }; fzf-file-widget() { :; }; echo fzf-init-ran $1"
       if (Bun.which("pwsh")) {
         // A handler that was there before ours (mise installs one) must still be called, not break every lookup.
         const hintFile = join(root, "hint-test.ps1");
+        // A command with a hint that this machine does not have (CI images ship htop, for one).
+        const hinted = ["ifconfig", "htop", "sudo", "ln"].find(
+          (name) => !Bun.which(name),
+        );
         const interactive =
           "-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected";
         await writeFile(
           hintFile,
-          `$ExecutionContext.InvokeCommand.CommandNotFoundAction = [EventHandler[Management.Automation.CommandLookupEventArgs]]{ param($s, $e) [Console]::Error.WriteLine("previous saw " + $e.CommandName) }\n${pwsh.replaceAll(interactive, "$true")}\nhtop\nnosuchthing\n"errors " + $Error.Count\n`,
+          `$ExecutionContext.InvokeCommand.CommandNotFoundAction = [EventHandler[Management.Automation.CommandLookupEventArgs]]{ param($s, $e) [Console]::Error.WriteLine("previous saw " + $e.CommandName) }\n${pwsh.replaceAll(interactive, "$true")}\n${hinted}\nnosuchthing\n"errors " + $Error.Count\n`,
         );
-        const hinted = sh([
+        const result = sh([
           "pwsh",
           "-NoProfile",
           "-NonInteractive",
@@ -1616,10 +1620,13 @@ echo "__fzf_select__() { :; }; fzf-file-widget() { :; }; echo fzf-init-ran $1"
         ]);
         check(
           "pwsh hints at a Unix command and still calls the handler that was there before",
-          hinted.err.includes("workshop: htop is not a PowerShell command") &&
-            hinted.err.includes("previous saw nosuchthing") &&
-            !hinted.err.includes("System.EventHandler"),
-          hinted.out + hinted.err,
+          (hinted === undefined ||
+            result.err.includes(
+              `workshop: ${hinted} is not a PowerShell command`,
+            )) &&
+            result.err.includes("previous saw nosuchthing") &&
+            !result.err.includes("System.EventHandler"),
+          result.out + result.err,
         );
       }
       const agentOut = cli(["shell", "bash"], undefined, {
