@@ -244,14 +244,13 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
     // Existing user files that apply must preserve.
     await writeFile(join(home, ".bashrc"), "export USER_SETTING=kept\n");
     await mkdir(join(home, ".claude"), { recursive: true });
-    await writeFile(
-      join(home, ".claude", "settings.json"),
+    const claudeBefore =
       JSON.stringify(
         { model: "user-choice", permissions: { defaultMode: "default" } },
         null,
         2,
-      ) + "\n",
-    );
+      ) + "\n";
+    await writeFile(join(home, ".claude", "settings.json"), claudeBefore);
     await mkdir(join(home, ".codex"), { recursive: true });
     await writeFile(
       join(home, ".codex", "config.toml"),
@@ -393,14 +392,56 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
       existsSync(join(home, "workspaces")),
     );
 
-    const claude = JSON.parse(
-      await readFile(join(home, ".claude", "settings.json"), "utf8"),
-    );
-    check("Claude defaults fill unset keys", claude.sandbox?.enabled === true);
     check(
-      "Claude user values win",
-      claude.model === "user-choice" &&
-        claude.permissions.defaultMode === "default",
+      "an existing Claude settings.json is left byte-identical",
+      (await readFile(join(home, ".claude", "settings.json"), "utf8")) ===
+        claudeBefore,
+    );
+    check(
+      "doctor suggests the missing Claude keys instead of writing them",
+      cli(["doctor"]).out.includes("left it alone"),
+    );
+    check(
+      "no sandbox on Windows, and a settings file only when none exists",
+      (() => {
+        const win = JSON.parse(
+          mod.claudeSettings(
+            undefined,
+            mod.sandboxCapable("windows", () => true),
+          ) ?? "{}",
+        );
+        const lin = JSON.parse(
+          mod.claudeSettings(
+            undefined,
+            mod.sandboxCapable("linux", () => true),
+          ) ?? "{}",
+        );
+        const bare = JSON.parse(
+          mod.claudeSettings(
+            undefined,
+            mod.sandboxCapable("linux", () => false),
+          ) ?? "{}",
+        );
+        return (
+          win.sandbox === undefined &&
+          bare.sandbox === undefined &&
+          lin.sandbox?.enabled === true &&
+          mod.sandboxCapable("macos", () => false) &&
+          mod.claudeSettings("{}\n", true) === "{}\n"
+        );
+      })(),
+    );
+    check(
+      "a strict sandbox on Windows is flagged",
+      mod.claudeSandboxTrap(
+        '{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false}}',
+        false,
+      ) &&
+        !mod.claudeSandboxTrap('{"sandbox":{"enabled":false}}', false) &&
+        !mod.claudeSandboxTrap(
+          '{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false}}',
+          true,
+        ),
     );
     const codex = Bun.TOML.parse(
       await readFile(join(home, ".codex", "config.toml"), "utf8"),

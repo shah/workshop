@@ -214,6 +214,11 @@ run changes nothing.
   to `~/workspaces`, or `~/Work` on Omarchy.
 - **FR-015**: Claude Code and Codex user-level defaults MAY be filled when
   those tools are present, and MUST NOT override any value the user set.
+  Claude Code's `settings.json` MUST be written only when it does not exist, and
+  never with a sandbox block where Claude Code has no sandbox (native Windows;
+  Linux and WSL without bubblewrap and socat); an existing file MUST be left
+  byte-identical, with `doctor` and `apply` printing the keys they would suggest
+  and `doctor` flagging a strict sandbox on a platform without one.
 - **FR-016**: The install source MUST be a git checkout of this repository
   (default `$WORKSPACES_HOME/github.com/shah/workshop`), and `git` MUST be
   required with no fallback: the bootstraps stop with the install command

@@ -53,7 +53,11 @@ exhaustive \`switch\` statements ending in \`assertNever\`.`,
 differ from disk; \`apply\` writes them atomically; a second \`apply\`,
 bootstrap, \`git\` or \`config set-secret\` with the same input changes
 nothing. Never overwrite the private config after seeding it, and fill
-only unset keys in other tools' settings.`,
+only unset keys in other tools' settings. The exception is Claude Code's
+\`~/.claude/settings.json\`: workshop writes it only when the file does not
+exist (and never a sandbox block where Claude Code has no sandbox, such as
+native Windows); an existing file is never changed, and \`doctor\` and \`apply\`
+print the keys it would suggest.`,
     "Paths follow the XDG Base Directory spec strictly on every OS.",
     `Startup files get one marked block. Everything else comes from
 \`workshop shell\`, guarded so it never overrides what the user already has.`,
