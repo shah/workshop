@@ -587,7 +587,7 @@ run changes nothing.
 - **FR-115**: In interactive sessions only, PowerShell MUST print a one-line hint when a Unix command is
   mistyped and absent, and bash and zsh MUST print one when a Windows command is. A hint MUST never run
   anything, and MUST chain to any handler already installed.
-- **FR-119**: The Windows `.cmd` launcher MUST end with its last command followed by `& exit /b`, because
+- **FR-119**: The Windows `.cmd` launcher MUST run its final commands as `(goto) 2>nul & <command>` (never followed by `exit /b`, which would return 0), because
   cmd reads a batch file while it runs and `apply` rewrites the launcher during `update`.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and

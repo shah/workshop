@@ -9,11 +9,16 @@ const launcher = windowsLauncher({
 
 test("the last command exits so cmd never reads a rewritten file", () => {
   const lines = launcher.split("\r\n").filter(Boolean);
-  expect(lines.at(-1)).toEndWith("%* & exit /b");
+  expect(lines.at(-1)).toStartWith("(goto) 2>nul & ");
+  expect(lines.at(-1)).toEndWith("%*");
 });
 
-test("the mise fallback exits with the real code, not a parse-time zero", () => {
+test("no command is followed by exit /b, which would swallow its exit code", () => {
   expect(launcher).not.toContain("%errorlevel%");
+  expect(launcher).not.toContain("& exit /b");
+  const finals = launcher.split("\r\n").filter((l) => l.includes("%*"));
+  expect(finals.length).toBe(2);
+  for (const line of finals) expect(line).toStartWith("(goto) 2>nul & ");
 });
 
 test("every path is quoted, so a space in a user name is safe", () => {

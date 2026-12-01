@@ -2502,14 +2502,16 @@ function themeSource(): string {
   return join(import.meta.dir, "workshop.omp.json");
 }
 
-/** The Windows .cmd launcher. Its last command ends in `& exit /b`: cmd reads a batch file while running it, and `apply` rewrites this file mid-run. */
+/** The Windows .cmd launcher. Each final command starts with `(goto) 2>nul &`: cmd reads a batch file while running it, and `apply` rewrites this file mid-run. */
 export function windowsLauncher(paths: {
   miseBinary: string;
   miseShims: string;
   installedScript: string;
 }): string {
   const ctx = paths;
-  return `@echo off\r\nrem Managed by workshop. \`workshop apply\` rewrites this file.\r\nrem mise's shims are small programs that call mise.exe, so its folder must be on PATH.\r\nset "PATH=${dirname(ctx.miseBinary)};%PATH%"\r\nset "WORKSHOP_BUN=${join(ctx.miseShims, "bun.exe")}"\r\nif exist "%WORKSHOP_BUN%" goto run\r\nwhere bun >nul 2>nul && (set "WORKSHOP_BUN=bun" & goto run)\r\nif exist "${ctx.miseBinary}" ("${ctx.miseBinary}" exec bun@latest -- bun --no-env-file "${ctx.installedScript}" %* & exit /b)\r\necho workshop: Bun was not found. Install mise ^(https://mise.jdx.dev^), then run: mise use -g bun 1>&2\r\nexit /b 127\r\n:run\r\nrem One line, then exit: cmd reads a batch file as it runs it, and apply rewrites this file while it runs, so nothing may follow the last command.\r\n"%WORKSHOP_BUN%" --no-env-file "${ctx.installedScript}" %* & exit /b\r\n`;
+  // `(goto) 2>nul &` ends the batch context before the command runs, so apply can rewrite this file
+  // mid-run and the command's exit code still comes back (a trailing `& exit /b` would return 0).
+  return `@echo off\r\nrem Managed by workshop. \`workshop apply\` rewrites this file.\r\nrem mise's shims are small programs that call mise.exe, so its folder must be on PATH.\r\nset "PATH=${dirname(ctx.miseBinary)};%PATH%"\r\nset "WORKSHOP_BUN=${join(ctx.miseShims, "bun.exe")}"\r\nif exist "%WORKSHOP_BUN%" goto run\r\nwhere bun >nul 2>nul && (set "WORKSHOP_BUN=bun" & goto run)\r\nif exist "${ctx.miseBinary}" goto viamise\r\necho workshop: Bun was not found. Install mise ^(https://mise.jdx.dev^), then run: mise use -g bun 1>&2\r\nexit /b 127\r\n:viamise\r\n(goto) 2>nul & "${ctx.miseBinary}" exec bun@latest -- bun --no-env-file "${ctx.installedScript}" %*\r\n:run\r\n(goto) 2>nul & "%WORKSHOP_BUN%" --no-env-file "${ctx.installedScript}" %*\r\n`;
 }
 
 function wrapperScripts(
