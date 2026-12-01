@@ -544,6 +544,10 @@ network, and MUST NOT make a command fail or slow down when recording fails. Rec
 SQLite file and an OTLP/JSON-lines file under the state folder, and osquery reads the SQLite
 file as the table \`workshop_usage\` through \`workshop osq\`. The pure parts MUST live in
 \`src/lib/telemetry.ts\`.`),
+  fr("FR-110", `Typing \`workshop\` alone in a terminal MUST offer a plain-words menu of common tasks
+(check my setup, apply, update, add a repository, see what I ran lately, show every command),
+run the choice, and print the real command afterwards. It MUST NOT appear when an agent drives
+the shell or when input or output is not a terminal.`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it
 writes to is inside OneDrive (and \`apply\` MUST say so when it changes anything), and
 when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

@@ -293,7 +293,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.13.0";
+export const cliVersion = "0.14.0";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -8735,6 +8735,10 @@ type Clack = {
     placeholder?: string;
     maxItems?: number;
   }): Promise<V[] | symbol>;
+  select<V>(o: {
+    message: string;
+    options: { value: V; label: string; hint?: string }[];
+  }): Promise<V | symbol>;
   isCancel(v: unknown): boolean;
 };
 async function prompts(): Promise<Clack> {
@@ -9860,6 +9864,64 @@ export function commandTree(program: CommanderCommand, prefix = ""): string[] {
   );
 }
 
+/** What a person can pick when they type `workshop` alone in a terminal: plain words, each one a real command. */
+export const menuChoices: ReadonlyArray<{
+  label: string;
+  hint: string;
+  argv: string[];
+}> = [
+  {
+    label: "Check that my setup is healthy",
+    hint: "workshop doctor",
+    argv: ["doctor"],
+  },
+  {
+    label: "Apply my settings now",
+    hint: "workshop apply",
+    argv: ["apply"],
+  },
+  {
+    label: "Update workshop and its tools",
+    hint: "workshop update",
+    argv: ["update"],
+  },
+  {
+    label: "Add a repository",
+    hint: "workshop git browse",
+    argv: ["git", "browse"],
+  },
+  {
+    label: "See what I ran lately",
+    hint: "workshop usage",
+    argv: ["usage"],
+  },
+  {
+    label: "Show every command",
+    hint: "workshop --help",
+    argv: ["--help"],
+  },
+];
+
+/** Bare `workshop` in a terminal: ask what to do in plain words, then run it and say which command that was. Undefined = not applicable or cancelled. */
+async function bareMenu(ctx: Context): Promise<string[] | undefined> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return undefined;
+  if (runningUnderAgent(ctx.env)) return undefined;
+  const clack = await prompts();
+  const picked = await clack.select<number>({
+    message: "What do you want to do?",
+    options: menuChoices.map((c, value) => ({
+      value,
+      label: c.label,
+      hint: c.hint,
+    })),
+  });
+  if (typeof picked !== "number") return undefined;
+  const choice = menuChoices[picked];
+  if (!choice) return undefined;
+  console.log(`Running: workshop ${choice.argv.join(" ")}`);
+  return choice.argv;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const ctx = makeContext();
   try {
@@ -9877,6 +9939,17 @@ export async function main(argv: string[]): Promise<number> {
       if (argv[2] === "--greet" && !runningUnderAgent(ctx.env))
         await greet(ctx, config);
       return 0;
+    }
+    if (argv.length === 0) {
+      await loadChalk();
+      const chosen = await bareMenu(ctx);
+      if (chosen) {
+        const code = await main(chosen);
+        console.log(
+          `\nThat was: workshop ${chosen.join(" ")}  (type it yourself next time)`,
+        );
+        return code;
+      }
     }
     if (!versionAtLeast(Bun.version, minimumBun))
       throw new Error(
