@@ -3665,6 +3665,28 @@ export const hooks = [
         mod.promptInitLine("# starship init\nGet-Date\n") === undefined,
     );
 
+    if (Bun.which("pwsh")) {
+      const syncHome = join(root, "onedrive-home");
+      const syncConfig = join(syncHome, "OneDrive", "config");
+      const profiles = join(syncConfig, "powershell");
+      await mkdir(profiles, { recursive: true });
+      await writeFile(
+        join(profiles, "Microsoft.PowerShell_profile.ps1"),
+        "Get-Date | Out-Null\noh-my-posh init pwsh --config x.json | Invoke-Expression\n",
+      );
+      const syncEnv = {
+        ...baseEnv(syncHome),
+        XDG_CONFIG_HOME: syncConfig,
+      };
+      const d = cli(["doctor", "--json"], undefined, syncEnv);
+      check(
+        "doctor warns about a OneDrive profile and a competing prompt (real pwsh)",
+        d.out.includes("is inside OneDrive") &&
+          d.out.includes("starts its own prompt"),
+        d.out + d.err,
+      );
+    }
+
     // bootstrap.ps1 from this checkout, twice, in a fresh HOME (PowerShell 7 on any OS).
     if (Bun.which("pwsh")) {
       const psHome = join(root, "ps-home");
