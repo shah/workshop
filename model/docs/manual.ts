@@ -434,6 +434,27 @@ config and profiles. This repository is always registered as \`workshop\`, so
 the bootstrap and \`workshop git clone workshop\` put it in
 \`$WORKSPACES_HOME/github.com/shah/workshop\`. Dirty or diverged checkouts are skipped, never changed.
 \`workshop git remove\` unregisters and leaves the files.`),
+  h(2, "Usage records and privacy"),
+  p(`workshop keeps a small record of what you ran, on this machine only. Nothing is
+sent anywhere: there is no collector and no network call. \`workshop usage\` reads it,
+\`workshop telemetry off\` or \`WORKSHOP_TELEMETRY=0\` stops it, and \`workshop telemetry clear\`
+deletes it. It lives in \`usage.db\` (SQLite) and \`otlp.jsonl\` (one OpenTelemetry span per line)
+in the state folder, and \`workshop osq\` shows the database as the table \`workshop_usage\`.`),
+  table(
+    ["Field", "Example", "Why"],
+    [
+      ["started_at", "2026-12-01T17:49:34Z", "when it ran"],
+      ["command", "git list", "which command, never its arguments"],
+      ["exit_code", "0", "did it work"],
+      ["duration_ms", "299", "how long it took"],
+      ["version", "0.19.2", "which workshop"],
+      ["os, arch", "win32, x64", "which kind of machine"],
+      ["shell", "pwsh", "which shell kind"],
+      ["agent", "false", "run by an AI agent or a person"],
+      ["machine_id", "a random UUID", "tells machines apart; not derived from your name or hardware"],
+    ],
+  ),
+  p(`Never recorded: arguments, repository names, file paths, user names, host names, config values or secrets.`),
   h(2, "Commands"),
   table(
     ["Command", "What it does"],
