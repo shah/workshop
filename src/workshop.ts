@@ -246,7 +246,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.11.1";
+export const cliVersion = "0.11.4";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -2272,6 +2272,64 @@ function pwshProfile(ctx: Context): string {
       );
 }
 
+/** The OneDrive folder a path sits in (`C:\\Users\\me\\OneDrive`), or undefined. OneDrive syncs it to every PC on the account. */
+export function oneDriveFolder(path: string): string | undefined {
+  const parts = path.split(/[\\/]/);
+  const at = parts.findIndex((part) => /^OneDrive( - .+)?$/i.test(part));
+  if (at < 0) return undefined;
+  const sep = path.includes("\\") ? "\\" : "/";
+  return parts.slice(0, at + 1).join(sep);
+}
+
+/** The first line (1-based) that starts a prompt, outside a comment: `oh-my-posh init`, `oh-my-posh --init` or `starship init`. */
+export function promptInitLine(text: string): number | undefined {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = (lines[i] ?? "").trim();
+    if (line.startsWith("#")) continue;
+    if (
+      /\b(oh-my-posh(\.exe)?\s+(init|--init)\b|starship(\.exe)?\s+init\b)/i.test(
+        line,
+      )
+    )
+      return i + 1;
+  }
+  return undefined;
+}
+
+/** Say that the PowerShell profile workshop writes to is synced by OneDrive, or undefined. */
+export function oneDriveNotice(ctx: Context): string | undefined {
+  if (!detectedShells(ctx).includes("pwsh")) return undefined;
+  const file = pwshProfile(ctx);
+  const folder = oneDriveFolder(file);
+  return folder === undefined
+    ? undefined
+    : `${tilde(ctx, file)} is inside OneDrive (${tilde(ctx, folder)}), so every PC signed in to this account gets workshop's startup block. It does nothing where workshop is not installed.`;
+}
+
+/** Another PowerShell profile that loads after workshop's block and starts its own prompt, replacing workshop's. */
+export async function pwshPromptConflict(
+  ctx: Context,
+): Promise<{ file: string; line: number } | undefined> {
+  if (!detectedShells(ctx).includes("pwsh") || forcedShells(ctx))
+    return undefined;
+  // CurrentUserAllHosts (workshop's) loads first; CurrentUserCurrentHost loads after it.
+  const later = capture(
+    [
+      "pwsh",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "$PROFILE.CurrentUserCurrentHost",
+    ],
+    { env: cleanEnv(ctx.env) },
+  );
+  if (!later || later === pwshProfile(ctx)) return undefined;
+  const text = await readText(later);
+  const line = text === undefined ? undefined : promptInitLine(text);
+  return line === undefined ? undefined : { file: later, line };
+}
+
 function rcFile(ctx: Context, shell: Shell): string {
   switch (shell) {
     case "bash":
@@ -3067,13 +3125,24 @@ async function applyAll(steps: readonly Step[]): Promise<void> {
           throw new Error(
             `${step.label}: ${step.binary} is mise ${have ?? "of an unknown version"}, and workshop needs ${minimumMise} or newer. Update it (\`mise self-update\`, or your package manager), or remove it so the bootstrap's copy is used.`,
           );
-        const r = Bun.spawnSync([step.binary, "install"], {
-          env: step.env,
-          cwd: step.cwd,
-          stdin: "ignore",
-          stdout: 2, // progress goes to stderr, keeping --json stdout clean
-          stderr: 2,
-        });
+        // Always from the home folder (step.cwd), so no project's mise.toml or lockfile applies.
+        // A download that fails once (a GitHub hiccup or rate limit) gets one more try;
+        // mise skips what it already installed, so the retry only redoes what failed.
+        const install = () =>
+          Bun.spawnSync([step.binary, "install"], {
+            env: step.env,
+            cwd: step.cwd,
+            stdin: "ignore",
+            stdout: 2, // progress goes to stderr, keeping --json stdout clean
+            stderr: 2,
+          });
+        let r = install();
+        if (r.exitCode !== 0) {
+          console.error(
+            `${step.label}: mise install exited ${r.exitCode}; trying the failed tools once more.`,
+          );
+          r = install();
+        }
         if (r.exitCode !== 0)
           throw new Error(
             `${step.label}: mise install exited ${r.exitCode}. Fix the error above (GitHub rate limits clear when GITHUB_TOKEN is set), then re-run workshop apply.`,
@@ -4813,8 +4882,15 @@ async function doctor(ctx: Context): Promise<{
   const missing: Tool[] = []; // need a system package
   const byApply: string[] = []; // `workshop apply` will install these
   const inList = new Set<string>(["bun"]); // Bun has its own row above
+  // apply may have just installed tools through mise: ask mise, not only this process's PATH.
+  const miseFor = (name: string): string | null =>
+    capture([ctx.miseBinary, "which", name], {
+      cwd: ctx.home,
+      env: cleanEnv(ctx.env),
+    }) ?? null;
   const find = (tool: Tool): string | null =>
     Bun.which(tool.name, { PATH }) ??
+    (tool.mise ? miseFor(tool.name) : null) ??
     (tool.name === "oh-my-posh" && existsSync(ctx.poshBinary)
       ? ctx.poshBinary
       : tool.name === "mise" && existsSync(ctx.miseBinary)
@@ -4848,7 +4924,7 @@ async function doctor(ctx: Context): Promise<{
   // Tools you added to `tools` that doctor has no row for.
   for (const [name] of wanted) {
     if (inList.has(name) || /[:/@]/.test(name)) continue;
-    const found = Bun.which(name, { PATH }) ?? null;
+    const found = Bun.which(name, { PATH }) ?? miseFor(name);
     row(name, "from your tools list", found, "warn");
     if (!found) byApply.push(name);
   }
@@ -4977,6 +5053,17 @@ async function doctor(ctx: Context): Promise<{
       }
     }
   }
+
+  const synced = oneDriveNotice(ctx);
+  if (synced)
+    checks.push({ check: "pwsh profile", status: "warn", detail: synced });
+  const conflict = await pwshPromptConflict(ctx);
+  if (conflict)
+    checks.push({
+      check: "pwsh prompt",
+      status: "warn",
+      detail: `${tilde(ctx, conflict.file)}:${conflict.line} starts its own prompt after workshop's block and replaces it; remove or comment out that line`,
+    });
 
   const advice: string[] = [];
   const hasSudo = isWindows || !!Bun.which("sudo", { PATH: envPath });
@@ -8065,6 +8152,8 @@ export async function buildCli(
           if (steps.length) {
             say(`Applied ${steps.length} change(s).`, "success");
             reloadAdvice(ctx);
+            const synced = oneDriveNotice(ctx);
+            if (synced) say(synced, "pending");
           }
           const { advice, next, system, manager } = await doctor(ctx);
           printNext(next);

@@ -535,6 +535,12 @@ run changes nothing.
   MUST advise the system installer instead. `workshop osq` MUST run a query through
   `osqueryi`, color the answer with `bat` and pick a table with `fzf` only at a terminal, and
   print plain JSON otherwise.
+- **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
+  writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
+  when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or
+  starship), naming the file and line. After `apply`, `doctor` MUST find the tools mise
+  just installed even though this process's PATH predates them, and the `tools` step
+  MUST run from the home folder and try a failed `mise install` once more.
 - **FR-029**: `workshop doctor` MUST report whether GitHub is signed in and, if
   not, give the exact next step (`gh auth login --web --git-protocol https`
   then `gh auth setup-git`); interactive shells MUST remind at most once a

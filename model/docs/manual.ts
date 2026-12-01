@@ -62,6 +62,7 @@ mise installs everything else (Bun, Oh My Posh, your tools) into your account.`)
       ["Bootstrap download cache", `\`$XDG_CACHE_HOME/workshop/\``],
       ["Workspaces root and this repository's checkout", `\`$WORKSPACES_HOME\`, default \`~/workspaces\` (\`~/Work\` on Omarchy); \`workshop git clone shah\``],
       ["One marked startup block per shell", `\`~/.bashrc\`, \`\${ZDOTDIR:-~}/.zshrc\`, your PowerShell profile, and \`$XDG_CONFIG_HOME/fish/conf.d/workshop.fish\``],
+      ["Agent guidance blocks (one marked block each; your own text around it is never touched)", `\`~/.claude/CLAUDE.md\`, \`~/.codex/AGENTS.md\` (or \`AGENTS.override.md\` when you have one) and \`~/AGENTS.md\` (\`agentsFile\` in the config turns it off or moves it)`],
       ["Claude Code and Codex user defaults", `Fills only unset keys in \`~/.claude/settings.json\` and \`~/.codex/config.toml\`, plus a short guidance block`],
     ],
   ),
