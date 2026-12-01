@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.4";
+export const cliVersion = "0.19.5";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -3604,7 +3604,8 @@ export function shellOps(
   if (config.tools?.["atuin"] !== false && !agent) ops.push({ kind: "atuin" });
   if (!agent) {
     if (shell === "zsh") ops.push({ kind: "zsh-plugins" });
-    if (shell === "bash" || shell === "zsh") ops.push({ kind: "windows-hints" });
+    if (shell === "bash" || shell === "zsh")
+      ops.push({ kind: "windows-hints" });
     if (shell === "pwsh") {
       ops.push({ kind: "psreadline" });
       ops.push({ kind: "pwsh-extras" });
@@ -4724,9 +4725,23 @@ function selectRepos(
   const repos = config.repositories ?? [];
   if (all) return repos;
   if (!name) throw new UsageError("Name a repository or pass --all.");
-  const repo = repos.find((r) => r.name === name);
+  // The short name, or the owner/repo it was added with.
+  const wanted = name.replace(/\.git$/, "");
+  const matches = repos.filter(
+    (r) =>
+      r.name === name ||
+      (wanted.includes("/") &&
+        (r.source.replace(/\.git$/, "") === wanted ||
+          r.source.replace(/\.git$/, "").endsWith(`/${wanted}`))),
+  );
+  const exact = matches.find((r) => r.name === name);
+  const repo = exact ?? (matches.length === 1 ? matches[0] : undefined);
   if (!repo)
-    throw new UsageError(`${name} is not registered. See workshop git list.`);
+    throw new UsageError(
+      matches.length > 1
+        ? `${name} matches several repositories; use one of: ${matches.map((r) => r.name).join(", ")}.`
+        : `${name} is not registered. See workshop git list.`,
+    );
   return [repo];
 }
 
