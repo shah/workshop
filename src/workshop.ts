@@ -303,7 +303,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.1";
+export const cliVersion = "0.19.2";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4614,7 +4614,14 @@ async function gitClone(
     await mkdir(dirname(path), { recursive: true });
     say(`${repo.name}: cloning into ${tilde(ctx, path)}`, "action");
     const url = parseGitSource(repo.source).url;
-    if (run(["git", "clone", "--quiet", "--", url, path]) !== 0) failed++;
+    // Without a terminal nobody can answer a credential prompt, so fail instead of hanging.
+    const cloneEnv: Env = process.stdin.isTTY
+      ? ctx.env
+      : { ...ctx.env, GIT_TERMINAL_PROMPT: "0" };
+    if (
+      run(["git", "clone", "--quiet", "--", url, path], { env: cloneEnv }) !== 0
+    )
+      failed++;
     else if (isWindows)
       // Deep trees (node_modules) pass 260 characters; Git needs this once per clone.
       run(["git", "-C", path, "config", "--local", "core.longpaths", "true"], {
