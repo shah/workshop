@@ -146,8 +146,14 @@ ensure_bun() {
   hint=
   [ -f /etc/alpine-release ] && hint=" (on Alpine, first: apk add libstdc++ libgcc)"
   # Run from $HOME with no project settings: a project's mise.toml (say, locked = true) must not affect this.
-  RUN_BUN=$(cd "$HOME" && MISE_LOCKED=0 "$MISE" exec bun@latest -- sh -c 'command -v bun') || die "mise could not install Bun$hint"
-  [ -x "$RUN_BUN" ] || die "mise could not install Bun$hint"
+  # GitHub's download servers now and then hand back a damaged file, so a failed install gets two more tries.
+  RUN_BUN=
+  for attempt in 1 2 3; do
+    RUN_BUN=$(cd "$HOME" && MISE_LOCKED=0 "$MISE" exec bun@latest -- sh -c 'command -v bun') && [ -x "$RUN_BUN" ] && break
+    RUN_BUN=
+    [ "$attempt" -lt 3 ] && { say "mise could not install Bun; trying again"; sleep 2; }
+  done
+  [ -n "$RUN_BUN" ] || die "mise could not install Bun$hint"
 }
 
 workspaces_root() { # $WORKSPACES_HOME, else ~/Work on Omarchy, else ~/workspaces

@@ -104,10 +104,17 @@
     try {
       $env:MISE_LOCKED = '0'
       # Take every line, then the first: stopping the pipe early leaves $LASTEXITCODE unset.
-      $lines = @(& $mise exec bun@latest -- where.exe bun)
-      $code = $LASTEXITCODE
-      $path = $lines | Where-Object { $_ } | Select-Object -First 1
-      if ($code -ne 0 -or -not $path) { throw "mise could not install Bun." }
+      # GitHub's download servers now and then hand back a damaged file, so a failed install gets two more tries.
+      $path = $null
+      foreach ($attempt in 1..3) {
+        $lines = @(& $mise exec bun@latest -- where.exe bun)
+        $code = $LASTEXITCODE
+        $path = $lines | Where-Object { $_ } | Select-Object -First 1
+        if ($code -eq 0 -and $path) { break }
+        $path = $null
+        if ($attempt -lt 3) { Say "mise could not install Bun; trying again"; Start-Sleep -Seconds 2 }
+      }
+      if (-not $path) { throw "mise could not install Bun." }
     } finally {
       if ($null -eq $oldLocked) { Remove-Item Env:MISE_LOCKED -ErrorAction SilentlyContinue } else { $env:MISE_LOCKED = $oldLocked }
       Pop-Location
