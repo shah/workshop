@@ -311,7 +311,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.24";
+export const cliVersion = "0.19.25";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -2395,20 +2395,43 @@ function detectedShells(ctx: Context): Shell[] {
   });
 }
 
+const pwshProfileMemo = new Map<
+  string,
+  { allHosts?: string; currentHost?: string } | undefined
+>();
+
+/** Both profile paths from one pwsh start (each start costs a few hundred ms on Windows); remembered for this process. */
+function pwshProfilePaths(
+  ctx: Context,
+): { allHosts?: string; currentHost?: string } | undefined {
+  const key = ctx.env["PATH"] ?? "";
+  if (pwshProfileMemo.has(key)) return pwshProfileMemo.get(key);
+  const out = capture(
+    [
+      "pwsh",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "$PROFILE.CurrentUserAllHosts; $PROFILE.CurrentUserCurrentHost",
+    ],
+    { env: cleanEnv(ctx.env) },
+  );
+  const [allHosts, currentHost] = (out ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const value = {
+    ...(allHosts ? { allHosts } : {}),
+    ...(currentHost ? { currentHost } : {}),
+  };
+  const result = allHosts ? value : undefined;
+  pwshProfileMemo.set(key, result);
+  return result;
+}
+
 function pwshProfile(ctx: Context): string {
   if (!forcedShells(ctx)) {
-    const reported = capture(
-      [
-        "pwsh",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "$PROFILE.CurrentUserAllHosts",
-      ],
-      {
-        env: ctx.env as Record<string, string>,
-      },
-    );
+    const reported = pwshProfilePaths(ctx)?.allHosts;
     if (reported) return reported;
   }
   return isWindows
@@ -2465,16 +2488,7 @@ export async function pwshPromptConflict(
   const workshops = pwshProfile(ctx);
   const asked = forcedShells(ctx)
     ? undefined
-    : capture(
-        [
-          "pwsh",
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          "$PROFILE.CurrentUserCurrentHost",
-        ],
-        { env: cleanEnv(ctx.env) },
-      );
+    : pwshProfilePaths(ctx)?.currentHost;
   const candidates = [
     ...new Set([
       ...(asked ? [asked] : []),
