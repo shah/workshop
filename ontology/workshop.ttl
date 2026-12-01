@@ -204,9 +204,9 @@ ws:workshop a ws:Toolkit ;
     ws:hasCommand ws:cmd-ux-fonts-install ;
     ws:hasCommand ws:cmd-signin ;
     ws:hasCommand ws:cmd-osq ;
-    ws:hasCommand ws:cmd-usage ;
-    ws:hasCommand ws:cmd-fix ;
     ws:hasCommand ws:cmd-undo ;
+    ws:hasCommand ws:cmd-fix ;
+    ws:hasCommand ws:cmd-usage ;
     ws:hasCommand ws:cmd-telemetry-status ;
     ws:hasCommand ws:cmd-telemetry-on ;
     ws:hasCommand ws:cmd-telemetry-off ;
@@ -399,18 +399,18 @@ ws:cmd-osq a ws:Command ;
     ws:name "osq" ;
     ws:effect "emit" ;
     rdfs:comment "Ask osquery about this machine: run a query, or pick a table with fzf (previewing its columns); bat colors the answer. Needs osqueryi." .
-ws:cmd-usage a ws:Command ;
-    ws:name "usage" ;
-    ws:effect "query" ;
-    rdfs:comment "Per-command runs, failures and average time from the local usage records. --json for scripts." .
-ws:cmd-fix a ws:Command ;
-    ws:name "fix" ;
-    ws:effect "change" ;
-    rdfs:comment "Make the few doctor findings that one confirmation can fix (Windows long paths, through Windows's own confirmation); previews nothing it cannot do." .
 ws:cmd-undo a ws:Command ;
     ws:name "undo" ;
     ws:effect "change" ;
     rdfs:comment "Put back the files the last apply changed (a created file is removed); tools it installed stay installed." .
+ws:cmd-fix a ws:Command ;
+    ws:name "fix" ;
+    ws:effect "change" ;
+    rdfs:comment "Make the few doctor findings that one confirmation can fix (Windows long paths, through Windows's own confirmation); previews nothing it cannot do." .
+ws:cmd-usage a ws:Command ;
+    ws:name "usage" ;
+    ws:effect "query" ;
+    rdfs:comment "Per-command runs, failures and average time from the local usage records. --json for scripts." .
 ws:cmd-telemetry-status a ws:Command ;
     ws:name "telemetry status" ;
     ws:effect "query" ;
