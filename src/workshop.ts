@@ -108,6 +108,20 @@ import {
   type Manager,
   type OsRelease,
 } from "./lib/advisor.ts";
+import {
+  buildFragment,
+  expandCidr,
+  octets,
+  parseBanner,
+  parseNeighbors,
+  parseUnifi,
+  shortName,
+  sortAddresses,
+  summary as hostSummary,
+  type DeviceKind,
+  type FoundHost,
+  type HostSource,
+} from "./lib/termfrag.ts";
 
 export { upsertBlock };
 
@@ -119,6 +133,8 @@ type SameUnion<A, B> = [A] extends [B]
     : never
   : never;
 true satisfies SameUnion<Manager, PackageManager>;
+import { connect } from "node:net";
+import { reverse } from "node:dns/promises";
 import {
   basename,
   delimiter,
@@ -138,7 +154,8 @@ import {
 export type Platform = "linux" | "wsl" | "macos" | "windows";
 export type Shell = "bash" | "zsh" | "fish" | "pwsh";
 export type AliasValue =
-  string | { posix?: string; fish?: string; pwsh?: string };
+  | string
+  | { posix?: string; fish?: string; pwsh?: string };
 /** Oh My Posh, installed through mise (latest); `tools: { "oh-my-posh": false }` leaves it out. */
 export type Prompt = { kind: "oh-my-posh"; theme?: string } | { kind: "none" };
 export type AgentDefaults = { kind: "defaults" } | { kind: "off" };
@@ -162,6 +179,26 @@ export const agentsFileDefaults = {
   path: "~/AGENTS.md",
   existing: "leave",
 } as const satisfies Required<AgentsFile>;
+/**
+ * `workshop ssh discover`: which servers to look for and how to style them in
+ * Windows Terminal. Every field is optional; the personal values (subnets, the
+ * router's address, your account) belong in your private config, never in this repository.
+ */
+export type SshDiscover = {
+  /** The account the profiles log in as; leave out to let `ssh` decide. */
+  user?: string;
+  /** Ports to try (default 22 and 2222). */
+  ports?: number[];
+  /** IPv4 blocks to probe, such as "192.0.2.0/24" (at most 1024 addresses each), besides what the neighbour table shows. */
+  subnets?: string[];
+  /** Addresses or names to leave out. */
+  ignore?: string[];
+  /** Ask a UniFi console for device names and kinds. The key is read from the environment variable `keyEnv` (put it in SOPS), never from this file. */
+  unifi?: { url: string; keyEnv?: string; site?: string };
+  /** A font face for the profiles, such as a Nerd Font. */
+  font?: string;
+};
+export type SshSettings = { discover?: SshDiscover };
 export type WorkshopConfig = {
   workspacesHome?: string;
   path?: string[];
@@ -173,6 +210,7 @@ export type WorkshopConfig = {
   agents?: { claude?: AgentDefaults; codex?: AgentDefaults };
   /** A thin AGENTS.md of pointers, so an agent that joins knows how to operate this machine. */
   agentsFile?: AgentsFile;
+  ssh?: SshSettings;
   repositories?: Repository[];
 };
 /** What a profile.d file may contribute. */
@@ -246,7 +284,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.11.1";
+export const cliVersion = "0.12.0";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -356,6 +394,7 @@ export const commandNames = [
   "ssh authorized",
   "ssh test",
   "ssh harden",
+  "ssh discover",
   "ssh host add",
   "ssh host list",
   "ssh host remove",
@@ -510,6 +549,7 @@ export const commandEffects: Record<CommandName, Effect> = {
   "ssh authorized": "query",
   "ssh test": "run",
   "ssh harden": "advice",
+  "ssh discover": "change",
   "ssh host add": "change",
   "ssh host list": "query",
   "ssh host remove": "change",
@@ -803,6 +843,66 @@ function fail(path: string, message: string): never {
   throw new Error(`Config ${path}: ${message}`);
 }
 
+function validateSsh(ssh: unknown): void {
+  if (!isObject(ssh)) fail("ssh", "must be an object");
+  for (const key of Object.keys(ssh))
+    if (key !== "discover") fail(`ssh.${key}`, "is not a known setting");
+  const d = ssh["discover"];
+  if (d === undefined) return;
+  if (!isObject(d)) fail("ssh.discover", "must be an object");
+  const known = ["user", "ports", "subnets", "ignore", "unifi", "font"];
+  for (const key of Object.keys(d))
+    if (!known.includes(key))
+      fail(`ssh.discover.${key}`, "is not a known setting");
+  for (const key of ["user", "font"])
+    if (d[key] !== undefined && (typeof d[key] !== "string" || d[key] === ""))
+      fail(`ssh.discover.${key}`, "must be a non-empty string");
+  if (
+    d["user"] !== undefined &&
+    typeof d["user"] === "string" &&
+    !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(d["user"])
+  )
+    fail("ssh.discover.user", "is not a plain account name");
+  const ports = d["ports"];
+  if (
+    ports !== undefined &&
+    (!Array.isArray(ports) ||
+      !ports.every((n) => Number.isInteger(n) && n > 0 && n < 65536))
+  )
+    fail("ssh.discover.ports", "must be an array of port numbers");
+  for (const key of ["subnets", "ignore"]) {
+    const list = d[key];
+    if (
+      list !== undefined &&
+      (!Array.isArray(list) ||
+        !list.every((x) => typeof x === "string" && x !== ""))
+    )
+      fail(`ssh.discover.${key}`, "must be an array of non-empty strings");
+  }
+  for (const cidr of (Array.isArray(d["subnets"]) ? d["subnets"] : []).filter(
+    (x): x is string => typeof x === "string",
+  )) {
+    const block = expandCidr(cidr);
+    if (!block.ok) fail("ssh.discover.subnets", block.reason);
+  }
+  const unifi = d["unifi"];
+  if (unifi !== undefined) {
+    if (!isObject(unifi)) fail("ssh.discover.unifi", "must be an object");
+    for (const key of Object.keys(unifi))
+      if (!["url", "keyEnv", "site"].includes(key))
+        fail(`ssh.discover.unifi.${key}`, "is not a known setting");
+    if (typeof unifi["url"] !== "string" || !/^https:\/\//.test(unifi["url"]))
+      fail("ssh.discover.unifi.url", "must be an https:// URL");
+    if (
+      unifi["keyEnv"] !== undefined &&
+      (typeof unifi["keyEnv"] !== "string" || !identifier.test(unifi["keyEnv"]))
+    )
+      fail("ssh.discover.unifi.keyEnv", "must be an environment variable name");
+    if (unifi["site"] !== undefined && typeof unifi["site"] !== "string")
+      fail("ssh.discover.unifi.site", "must be a string");
+  }
+}
+
 export function validateConfig(
   value: unknown,
 ): asserts value is WorkshopConfig {
@@ -820,6 +920,7 @@ export function validateConfig(
     "env",
     "agents",
     "agentsFile",
+    "ssh",
     "repositories",
   ];
   for (const key of Object.keys(value))
@@ -923,6 +1024,7 @@ export function validateConfig(
     )
       fail("agentsFile.existing", 'must be "leave" or "append"');
   }
+  if (value["ssh"] !== undefined) validateSsh(value["ssh"]);
   if (value["repositories"] !== undefined) {
     if (!Array.isArray(value["repositories"]))
       fail("repositories", "must be an array");
@@ -1793,6 +1895,8 @@ const mergers: Mergers = {
   env: (a, b) => (a || b ? { ...a, ...b } : undefined),
   agents: (a, b) => (a || b ? { ...a, ...b } : undefined),
   agentsFile: (a, b) => (a || b ? { ...a, ...b } : undefined),
+  ssh: (a, b) =>
+    a || b ? { discover: { ...a?.discover, ...b?.discover } } : undefined,
   // Lists: concatenate; keyed lists let a later layer replace an entry.
   path: (a, b) =>
     a || b ? [...new Set([...(a ?? []), ...(b ?? [])])] : undefined,
@@ -5491,12 +5595,14 @@ const pinList = (): Pin[] => [
     checksums:
       "the release's SHASUMS256.txt; MISE_VERSION and the per-platform checksums in install/bootstrap.sh and install/bootstrap.ps1",
   },
-  ...Object.entries(dependencies).map(([name, version]): Pin => ({
-    name,
-    version,
-    source: { kind: "npm", name },
-    checksums: "npm's lockfile integrity; `dependencies` in src/workshop.ts",
-  })),
+  ...Object.entries(dependencies).map(
+    ([name, version]): Pin => ({
+      name,
+      version,
+      source: { kind: "npm", name },
+      checksums: "npm's lockfile integrity; `dependencies` in src/workshop.ts",
+    }),
+  ),
 ];
 
 async function pins(online: boolean, json: boolean): Promise<void> {
@@ -5838,7 +5944,8 @@ export function commandInfos(
 
 /** The git checkout this running workshop.ts lives in, or nothing when it runs from the installed copy. */
 export function sourceCheckout():
-  { path: string; revision: string } | undefined {
+  | { path: string; revision: string }
+  | undefined {
   const top = capture([
     "git",
     "-C",
@@ -6114,12 +6221,14 @@ export function updateNotice(
   installed: string | undefined,
   color = false,
 ): string | undefined {
-  if (!(
-    u.kind === "checked" &&
-    installed &&
-    u.installed === installed &&
-    u.latest !== installed
-  ))
+  if (
+    !(
+      u.kind === "checked" &&
+      installed &&
+      u.installed === installed &&
+      u.latest !== installed
+    )
+  )
     return undefined;
   const c = (code: string, t: string) =>
     color ? `\x1b[${code}m${t}\x1b[0m` : t;
@@ -7166,6 +7275,330 @@ async function sshHostRemove(ctx: Context, alias: string): Promise<void> {
     );
   await writeAtomic(file, next, 0o600);
   say(`Removed ${alias}.`, "success");
+}
+
+// ---------------------------------------------------------------------------
+// ssh discover: find SSH servers on the LAN and give each a Windows Terminal profile.
+// The pure parts (banners, neighbour tables, styling, the fragment) are src/lib/termfrag.ts.
+// ---------------------------------------------------------------------------
+
+const terminalFragmentFile = "ssh-hosts.json";
+
+/** Where Windows Terminal reads fragments from; a fragment adds profiles and leaves settings.json alone. */
+export function terminalFragmentDir(ctx: Context): string | undefined {
+  const override = ctx.env["WORKSHOP_TERMINAL_FRAGMENTS"];
+  if (override) return resolve(override);
+  const local = ctx.env["LOCALAPPDATA"];
+  if (ctx.platform !== "windows" || !local) return undefined;
+  return join(
+    local,
+    "Microsoft",
+    "Windows Terminal",
+    "Fragments",
+    "workshop-ssh",
+  );
+}
+
+type Seed = {
+  name: string;
+  kind: DeviceKind;
+  model: string;
+  source: HostSource;
+};
+
+function isPrivateIpv4(host: string): boolean {
+  const o = octets(host);
+  if (!o) return false;
+  return (
+    o[0] === 10 ||
+    (o[0] === 172 && o[1] >= 16 && o[1] <= 31) ||
+    (o[0] === 192 && o[1] === 168)
+  );
+}
+
+function neighborTable(ctx: Context): string {
+  const command =
+    ctx.platform === "linux" || ctx.platform === "wsl"
+      ? ["ip", "neigh"]
+      : ["arp", "-a"];
+  if (!Bun.which(command[0] ?? "")) return "";
+  const r = Bun.spawnSync(command, {
+    env: cleanEnv(ctx.env),
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  return r.exitCode === 0 ? r.stdout.toString() : "";
+}
+
+/** The first line a server sends within the wait, or undefined when nothing listens. */
+function readBanner(
+  address: string,
+  port: number,
+  waitMs: number,
+): Promise<string | undefined> {
+  return new Promise((done) => {
+    const socket = connect({ host: address, port });
+    let data = "";
+    const finish = (value: string | undefined) => {
+      socket.destroy();
+      done(value);
+    };
+    socket.setTimeout(waitMs, () => finish(undefined));
+    socket.on("error", () => finish(undefined));
+    socket.on("data", (chunk) => {
+      data += chunk.toString("latin1");
+      if (data.includes("\n") || data.length > 255) finish(data.split("\n")[0]);
+    });
+  });
+}
+
+async function reverseName(address: string): Promise<string | undefined> {
+  const timeout = new Promise<undefined>((r) => setTimeout(r, 3000, undefined));
+  const lookup = reverse(address).then(
+    (names) => shortName(names[0]),
+    () => undefined,
+  );
+  return Promise.race([lookup, timeout]);
+}
+
+async function poolMap<T, R>(
+  items: readonly T[],
+  size: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const at = next++;
+      const item = items[at];
+      if (item !== undefined) out[at] = await work(item);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, worker),
+  );
+  return out;
+}
+
+/** UniFi's local Network Integration API: device and client names, kinds and models. LAN addresses only. */
+async function unifiSeeds(
+  ctx: Context,
+  unifi: NonNullable<SshDiscover["unifi"]>,
+): Promise<Map<string, Seed>> {
+  const url = new URL(unifi.url);
+  if (!isPrivateIpv4(url.hostname))
+    throw new UsageError(
+      "ssh.discover.unifi.url must be the console's private IPv4 address; the key is never sent anywhere else.",
+    );
+  const variable = unifi.keyEnv ?? "WORKSHOP_UNIFI_KEY";
+  const key = ctx.env[variable];
+  if (!key)
+    throw new UsageError(
+      `Set ${variable} (the UniFi local API key; keep it in SOPS with workshop config set-secret ${variable}).`,
+    );
+  const get = async (path: string): Promise<unknown> => {
+    const response = await fetch(
+      `${url.origin}/proxy/network/integration/v1${path}`,
+      {
+        headers: { "X-API-KEY": key, Accept: "application/json" },
+        tls: { rejectUnauthorized: false },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!response.ok)
+      throw new UsageError(
+        `UniFi answered ${response.status} for ${path}. Use a local key from Network > Settings > Control Plane > Integrations.`,
+      );
+    return response.json();
+  };
+  const sites = parseSites(await get("/sites"));
+  const site = unifi.site
+    ? sites.find((s) => s.name === unifi.site || s.id === unifi.site)
+    : sites[0];
+  if (!site) throw new UsageError("UniFi lists no matching site.");
+  const out = new Map<string, Seed>();
+  const lists: Array<[string, boolean]> = [
+    ["clients", false],
+    ["devices", true],
+  ];
+  for (const [what, devices] of lists)
+    for (let offset = 0; offset < 2000; offset += 200) {
+      const body = await get(
+        `/sites/${site.id}/${what}?limit=200&offset=${offset}`,
+      );
+      const rows = parseUnifi(body, devices);
+      for (const e of rows)
+        out.set(e.address, {
+          name: e.name,
+          kind: e.kind,
+          model: e.model,
+          source: "unifi",
+        });
+      if (
+        rows.length < 200 &&
+        !(
+          isObject(body) &&
+          Array.isArray(body["data"]) &&
+          body["data"].length >= 200
+        )
+      )
+        break;
+    }
+  return out;
+}
+
+function parseSites(body: unknown): Array<{ id: string; name: string }> {
+  if (!isObject(body) || !Array.isArray(body["data"])) return [];
+  const out: Array<{ id: string; name: string }> = [];
+  for (const row of body["data"]) {
+    if (!isObject(row) || typeof row["id"] !== "string") continue;
+    if (!/^[A-Za-z0-9-]+$/.test(row["id"])) continue;
+    out.push({
+      id: row["id"],
+      name: typeof row["name"] === "string" ? row["name"] : "",
+    });
+  }
+  return out;
+}
+
+async function discoverHosts(
+  ctx: Context,
+  settings: SshDiscover,
+  o: { subnet?: string; ports?: string },
+): Promise<FoundHost[]> {
+  const ports = o.ports
+    ? o.ports.split(",").map((n) => Number(n.trim()))
+    : (settings.ports ?? [22, 2222]);
+  if (!ports.every((n) => Number.isInteger(n) && n > 0 && n < 65536))
+    throw new UsageError("--ports takes numbers such as 22,2222.");
+  const seeds = new Map<string, Seed>();
+  const known = (address: string, source: HostSource) => {
+    if (!seeds.has(address))
+      seeds.set(address, { name: "", kind: "server", model: "", source });
+  };
+  for (const address of parseNeighbors(neighborTable(ctx)))
+    known(address, "neighbor");
+  for (const cidr of [
+    ...(settings.subnets ?? []),
+    ...(o.subnet?.split(",").map((x) => x.trim()) ?? []),
+  ]) {
+    const block = expandCidr(cidr);
+    if (!block.ok) throw new UsageError(block.reason);
+    for (const address of block.addresses) known(address, "subnet");
+  }
+  if (settings.unifi)
+    for (const [address, seed] of await unifiSeeds(ctx, settings.unifi))
+      seeds.set(address, seed);
+  const ignored = new Set((settings.ignore ?? []).map((x) => x.toLowerCase()));
+  const addresses = sortAddresses([...seeds.keys()]).filter(
+    (a) => !ignored.has(a),
+  );
+  const probed = await poolMap(addresses, 64, async (address) => {
+    for (const port of ports) {
+      const line = await readBanner(address, port, 1200);
+      const banner = line === undefined ? undefined : parseBanner(line);
+      if (banner) return { address, port, banner };
+    }
+    return undefined;
+  });
+  const found: FoundHost[] = [];
+  const named = await poolMap(
+    probed.filter((p) => p !== undefined),
+    16,
+    async (p) => ({ p, rdns: await reverseName(p.address) }),
+  );
+  for (const { p, rdns } of named) {
+    const seed = seeds.get(p.address);
+    const unifiName =
+      seed?.source === "unifi" && seed.name !== ""
+        ? (shortName(seed.name) ?? seed.name)
+        : undefined;
+    const name = rdns ?? unifiName ?? p.address;
+    if (ignored.has(name.toLowerCase())) continue;
+    found.push({
+      name,
+      address: p.address,
+      port: p.port,
+      banner: p.banner,
+      kind: seed?.kind ?? "server",
+      model: seed?.model ?? "",
+      source: seed?.source ?? "neighbor",
+    });
+  }
+  return found;
+}
+
+async function sshDiscover(
+  ctx: Context,
+  o: {
+    add?: boolean;
+    clean?: boolean;
+    json?: boolean;
+    out?: string;
+    subnet?: string;
+    ports?: string;
+  },
+): Promise<void> {
+  const target = o.out
+    ? resolve(o.out)
+    : (() => {
+        const dir = terminalFragmentDir(ctx);
+        return dir === undefined ? undefined : join(dir, terminalFragmentFile);
+      })();
+  if (o.clean) {
+    if (!target)
+      return say(
+        "There is no Windows Terminal here to clean. No changes needed.",
+        "success",
+      );
+    if (!existsSync(target))
+      return say("No fragment to remove. No changes needed.", "success");
+    await rm(target);
+    return say(`Removed ${tilde(ctx, target)}.`, "success");
+  }
+  const settings = (await loadEffective(ctx)).config.ssh?.discover ?? {};
+  const hosts = await discoverHosts(ctx, settings, o);
+  if (o.json) return console.log(JSON.stringify(hosts, null, 2));
+  if (!hosts.length)
+    return say(
+      "No SSH servers found. Name the networks to probe with --subnet 192.0.2.0/24, or in ssh.discover.subnets in your private config.",
+      "pending",
+    );
+  for (const h of hosts)
+    say(
+      `${h.name.padEnd(24)} ${h.address}:${h.port}  ${hostSummary(h)}`,
+      "success",
+    );
+  if (!o.add) {
+    say(
+      target
+        ? "Preview only. Run again with --add to write the Windows Terminal profiles."
+        : "Preview only. Windows Terminal profiles are written on Windows, or anywhere with --out <file>.",
+      "pending",
+    );
+    return;
+  }
+  if (!target)
+    throw new UsageError(
+      "--add writes Windows Terminal profiles, so it needs Windows. Elsewhere use --out <file>.",
+    );
+  const text = buildFragment(hosts, {
+    ...(settings.user !== undefined && { user: settings.user }),
+    ...(settings.font !== undefined && { font: settings.font }),
+  });
+  if ((await readText(target)) === text)
+    return say(
+      "The Terminal profiles are already current. No changes needed.",
+      "success",
+    );
+  await mkdir(dirname(target), { recursive: true });
+  await writeAtomic(target, text, 0o644);
+  say(
+    `Wrote ${hosts.length} profile${hosts.length === 1 ? "" : "s"} to ${tilde(ctx, target)}. Reopen Windows Terminal to see them; settings.json is untouched.`,
+    "success",
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -8447,6 +8880,27 @@ export async function buildCli(
       "Show this machine's SSH server settings and how to turn passwords off (never changes anything)",
     )
     .action(async () => sshHarden(ctx));
+  ssh
+    .command("discover")
+    .description(
+      "Find SSH servers on the LAN (neighbour table, subnets, UniFi) and make a Windows Terminal profile for each",
+    )
+    .option("--add", "write the profiles (Windows Terminal fragment)")
+    .option("--clean", "remove the fragment workshop wrote")
+    .option("--out <file>", "write the fragment here instead (any OS)")
+    .option("--subnet <cidrs>", "also probe these IPv4 blocks, comma-separated")
+    .option("--ports <list>", "ports to try, such as 22,2222")
+    .option("--json", "print JSON")
+    .action(
+      async (o: {
+        add?: boolean;
+        clean?: boolean;
+        out?: string;
+        subnet?: string;
+        ports?: string;
+        json?: boolean;
+      }) => sshDiscover(ctx, o),
+    );
   const sshHost = ssh
     .command("host")
     .description("Saved hosts in ~/.ssh/config (one marked block each)");
@@ -8944,11 +9398,13 @@ function writeSynchronously(): void {
         try {
           done += writeSync(fd, bytes, done);
         } catch (error) {
-          if (!(
-            error instanceof Error &&
-            "code" in error &&
-            error.code === "EAGAIN"
-          ))
+          if (
+            !(
+              error instanceof Error &&
+              "code" in error &&
+              error.code === "EAGAIN"
+            )
+          )
             return;
         }
       }

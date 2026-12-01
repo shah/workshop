@@ -513,6 +513,15 @@ backend; on macOS and Windows, where that backend cannot unpack the release, \`d
 MUST advise the system installer instead. \`workshop osq\` MUST run a query through
 \`osqueryi\`, color the answer with \`bat\` and pick a table with \`fzf\` only at a terminal, and
 print plain JSON otherwise.`),
+  fr("FR-103", `\`workshop ssh discover\` MUST find SSH servers from the neighbour table,
+configured IPv4 blocks (each at most 1024 addresses) and, when configured, a UniFi
+console's local API (private IPv4 only, key from an environment variable, never
+from the config file), confirm each by its SSH banner, and name it by reverse DNS,
+then the UniFi name, then its address. It MUST preview by default; \`--add\` on Windows
+(or \`--out\`) writes one Windows Terminal fragment, idempotently, and never edits
+\`settings.json\`. Roles, colour schemes and icons come from the banner and the device
+type. The pure parts MUST live in \`src/lib/termfrag.ts\`. Personal values (subnets,
+console URL, account) MUST live only in the private config.`),
   fr("FR-029", `\`workshop doctor\` MUST report whether GitHub is signed in and, if
 not, give the exact next step (\`gh auth login --web --git-protocol https\`
 then \`gh auth setup-git\`); interactive shells MUST remind at most once a
@@ -633,6 +642,7 @@ in their own private repositories.`,
       ["FR-073 to FR-075", `Shahid N. Shah, direct statements, 2026-11-27 (\`workshop profile catalog\`; a \`profile.d/*.ts.md\` guide per profile, linked from GitHub, since profiles like smbd install differently per machine; asked for a lightweight way for profiles to suggest installs; plan approved with "proceed")`],
       ["FR-076, FR-077", `Shahid N. Shah, direct statements, 2026-11-27 (an osQuery profile.d entry; not installed by default, available in the catalog, found when osqueryd is running or osqueryi is on PATH; plan approved with "proceed")`],
       ["FR-094", `Shahid N. Shah, direct statement, 2026-11-28 ("finish whatever is unfinished"; ssh extraction from the approved plan)`],
+      ["FR-103", `Shahid N. Shah, direct statement, 2026-12-01 (replace plax with workshop: Windows Terminal profiles for SSH hosts found on the LAN, as a generic feature)`],
       ["FR-102", `Shahid N. Shah, direct statement, 2026-11-29 ("osquery should be installed in workshop by default with default integration to any utilities that we already have installed by mise")`],
       ["FR-101", `Shahid N. Shah, direct statement, 2026-11-29 ("cut [the README] to something short and sweet ... for the full documentation we need a GitHub Pages site")`],
       ["FR-100", `Shahid N. Shah, direct statement, 2026-11-29 ("a good way to list GitHub repos I have access to ... use workshop git add on those"; "go")`],
