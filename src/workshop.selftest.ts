@@ -444,12 +444,19 @@ export async function selfTest({ script, remote }: Options): Promise<number> {
           true,
         ),
     );
-    const codex = Bun.TOML.parse(
-      await readFile(join(home, ".codex", "config.toml"), "utf8"),
-    ) as Record<string, unknown>;
     check(
-      "Codex defaults fill unset keys",
-      codex["approval_policy"] === "never" && codex["model"] === "user-choice",
+      "an existing Codex config.toml is left byte-identical",
+      (await readFile(join(home, ".codex", "config.toml"), "utf8")) ===
+        'model = "user-choice"\n',
+    );
+    check(
+      "Codex defaults are suggested, and written only for a missing file",
+      (mod.codexSuggestion('model = "x"\n') ?? "").includes(
+        "approval_policy",
+      ) &&
+        mod.codexSuggestion('default_permissions = "p"\n') === undefined &&
+        mod.codexConfig('model = "x"\n') === 'model = "x"\n' &&
+        (mod.codexConfig(undefined) ?? "").includes("sandbox_workspace_write"),
     );
 
     // Config is seeded once and never overwritten by apply.

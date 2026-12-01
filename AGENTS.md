@@ -54,7 +54,7 @@ Rules for a person or an AI agent changing anything in this repository.
   bootstrap, `git` or `config set-secret` with the same input changes
   nothing. Never overwrite the private config after seeding it, and fill
   only unset keys in other tools' settings. The exception is Claude Code's
-  `~/.claude/settings.json`: workshop writes it only when the file does not
+  `~/.claude/settings.json` and Codex's `~/.codex/config.toml`: workshop writes each only when the file does not
   exist (and never a sandbox block where Claude Code has no sandbox, such as
   native Windows); an existing file is never changed, and `doctor` and `apply`
   print the keys it would suggest.

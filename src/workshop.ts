@@ -2845,10 +2845,10 @@ export function claudeSandboxTrap(previous: string, sandbox: boolean): boolean {
   );
 }
 
-export function codexConfig(previous: string | undefined): string | undefined {
-  const text = previous ?? "";
+/** The Codex defaults a config lacks, as TOML text, or undefined when nothing is missing. */
+export function codexSuggestion(text: string): string | undefined {
   const current = Bun.TOML.parse(text) as JsonObject;
-  if (current["default_permissions"] !== undefined) return previous; // profile-based setup: leave alone
+  if (current["default_permissions"] !== undefined) return undefined; // profile-based setup
   const add: string[] = [];
   if (current["approval_policy"] === undefined)
     add.push('approval_policy = "never"');
@@ -2858,19 +2858,17 @@ export function codexConfig(previous: string | undefined): string | undefined {
   const table =
     mode === "workspace-write" &&
     current["sandbox_workspace_write"] === undefined;
-  if (!add.length && !table) return previous;
-  let next = add.length
-    ? `# workshop defaults: fills unset keys only\n${add.join("\n")}\n\n${text}`
-    : text;
-  if (table)
-    next = `${next}${next === "" || next.endsWith("\n") ? "" : "\n"}\n[sandbox_workspace_write]\nnetwork_access = true\n`;
-  const parsed = Bun.TOML.parse(next) as JsonObject;
-  for (const [key, value] of Object.entries(current))
-    if (!Bun.deepEquals(parsed[key], value))
-      throw new Error(
-        "Could not add Codex defaults without changing existing settings.",
-      );
-  return next;
+  if (!add.length && !table) return undefined;
+  const lines = add.join("\n");
+  const block = "[sandbox_workspace_write]\nnetwork_access = true";
+  return table ? (lines ? `${lines}\n\n${block}` : block) : lines;
+}
+
+/** Like Claude's: written only when config.toml does not exist; an existing file is returned as it is. */
+export function codexConfig(previous: string | undefined): string | undefined {
+  if (previous !== undefined) return previous;
+  const defaults = codexSuggestion("");
+  return defaults === undefined ? undefined : `${defaults}\n`;
 }
 
 /** Atuin settings workshop fills when they are unset: local history only, quiet, secrets kept out. */
@@ -3081,7 +3079,7 @@ async function planAgentDefaults(
           configPath,
           next,
           0o644,
-          "Codex defaults (unset keys only)",
+          "Codex defaults (written only because no config file exists)",
         )),
       );
     const override = join(codexDir, "AGENTS.override.md");
@@ -4857,6 +4855,36 @@ async function claudeSettingsChecks(
   }
 }
 
+/** Read-only: Codex's config.toml is never edited once it exists; say what could be added. */
+async function codexSettingsChecks(
+  ctx: Context,
+  config: WorkshopConfig,
+  checks: Check[],
+  next: NextStep[],
+): Promise<void> {
+  if ((config.agents?.codex?.kind ?? "defaults") !== "defaults") return;
+  const file = join(
+    ctx.env["CODEX_HOME"] || join(ctx.home, ".codex"),
+    "config.toml",
+  );
+  const previous = await readText(file);
+  if (previous === undefined) return;
+  try {
+    const suggestion = codexSuggestion(previous);
+    if (suggestion)
+      next.push({
+        title: `${tilde(ctx, file)} exists, so workshop left it alone. Settings it would suggest (add by hand if you want them):`,
+        command: suggestion.replaceAll("\n", "\n   "),
+      });
+  } catch {
+    checks.push({
+      check: "codex config",
+      status: "warn",
+      detail: `${tilde(ctx, file)} is not valid TOML; workshop left it alone`,
+    });
+  }
+}
+
 async function doctor(ctx: Context): Promise<{
   checks: Check[];
   advice: string[];
@@ -5090,6 +5118,7 @@ async function doctor(ctx: Context): Promise<{
   }
 
   await claudeSettingsChecks(ctx, config, checks, next);
+  await codexSettingsChecks(ctx, config, checks, next);
 
   const advice: string[] = [];
   const hasSudo = isWindows || !!Bun.which("sudo", { PATH: envPath });
