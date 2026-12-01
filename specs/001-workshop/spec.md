@@ -589,6 +589,18 @@ run changes nothing.
   anything, and MUST chain to any handler already installed.
 - **FR-116**: `sops` and `age` MUST be optional tools that mise installs, and `workshop doctor`
   MUST warn when a secrets file exists without its age key (`SOPS_AGE_KEY_FILE`, else mise's default path).
+- **FR-117**: `workshop git add PATH`, where PATH is the top of an existing checkout, MUST register it
+  where it is and MUST NOT clone a copy.
+- **FR-118**: A repository registry name MUST be allowed to start with a dot (the `.github` repository),
+  and MUST NOT be `.` or `..`.
+- **FR-119**: The Windows `.cmd` launcher MUST run its final commands as `(goto) 2>nul & <command>` (never followed by `exit /b`, which would return 0), because
+  cmd reads a batch file while it runs and `apply` rewrites the launcher during `update`.
+- **FR-120**: `workshop ssh discover` MUST also read hosts from `~/.ssh/config` (the profile runs `ssh <alias>`;
+  an address found another way wins), try this network's gateways and DHCP servers (kept only if they answer
+  SSH), and browse `_ssh._tcp` over multicast DNS. Each profile MUST carry a `comment` with its summary,
+  address and port, source and banner. On any UniFi failure it MUST write a trace under
+  `$XDG_STATE_HOME/workshop/logs/` and print its path; the key appears there only as its length and an
+  8-hex SHA-256 prefix, and a 401 everywhere while the console page answers MUST be reported as a cloud key.
 - **FR-104**: `workshop doctor` MUST warn, read-only, when the PowerShell profile it
   writes to is inside OneDrive (and `apply` MUST say so when it changes anything), and
   when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or
