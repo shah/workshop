@@ -310,7 +310,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.13";
+export const cliVersion = "0.19.14";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -2362,8 +2362,8 @@ export function rcBlock(ctx: Context, shell: Shell): string {
         shellBegin,
         docLine,
         `$__workshop = ${target}`,
-        'if (Test-Path -LiteralPath $__workshop) { $__workshopInit = (& $__workshop shell pwsh --greet 2>$null) -join "`n"; if ($__workshopInit) { $__workshopInit | Invoke-Expression }; Remove-Variable __workshopInit -ErrorAction SilentlyContinue }',
-        "Remove-Variable __workshop -ErrorAction SilentlyContinue",
+        'if (Test-Path -LiteralPath $__workshop) { $__workshopInit = (& $__workshop shell pwsh --greet 2>$null) -join "`n"; if ($__workshopInit) { $__workshopInit | Invoke-Expression }; Remove-Variable __workshopInit -ErrorAction Ignore }',
+        "Remove-Variable __workshop -ErrorAction Ignore",
         shellEnd,
       ].join("\n");
     }
@@ -4004,7 +4004,7 @@ export const pwshHelpers: ReadonlyArray<readonly [string, string]> = [
   ["path", "$env:PATH -split [IO.Path]::PathSeparator"],
   [
     "ports",
-    "Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Sort-Object LocalPort | Select-Object LocalAddress, LocalPort, @{ n = 'Process'; e = { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName } }",
+    "Get-NetTCPConnection -State Listen -ErrorAction Ignore | Sort-Object LocalPort | Select-Object LocalAddress, LocalPort, @{ n = 'Process'; e = { (Get-Process -Id $_.OwningProcess -ErrorAction Ignore).ProcessName } }",
   ],
   [
     "killall",
@@ -4016,11 +4016,11 @@ export const pwshHelpers: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "unset",
-    'param([Parameter(Mandatory)][string]$Name) Remove-Item -Path "Env:$Name" -ErrorAction SilentlyContinue',
+    'param([Parameter(Mandatory)][string]$Name) Remove-Item -Path "Env:$Name" -ErrorAction Ignore',
   ],
   [
     "wcd",
-    'param([string]$Name) $root = if ($env:WORKSPACES_HOME) { $env:WORKSPACES_HOME } else { Join-Path $HOME \'workspaces\' }; if (-not (Test-Path -LiteralPath $root)) { Write-Warning "No workspaces folder yet: $root"; return }; if (-not $Name) { Set-Location -LiteralPath $root; return }; $found = [Collections.Generic.List[string]]::new(); $walk = { param($dir, $depth) if ($depth -gt 6) { return }; foreach ($d in Get-ChildItem -LiteralPath $dir -Directory -Force -ErrorAction SilentlyContinue) { if ($d.Name -eq \'.git\') { continue }; if (Test-Path -LiteralPath (Join-Path $d.FullName \'.git\')) { $found.Add($d.FullName) } else { & $walk $d.FullName ($depth + 1) } } }; & $walk $root 1; $exact = @($found | Where-Object { (Split-Path $_ -Leaf) -eq $Name }); $hits = @(if ($exact.Count) { $exact } else { $found | Where-Object { $_ -like "*$Name*" } }); if ($hits.Count -eq 1) { Set-Location -LiteralPath $hits[0] } elseif ($hits.Count -gt 1) { if (Get-Command fzf -CommandType Application -ErrorAction SilentlyContinue) { $pick = $hits | fzf --height 40% --reverse; if ($pick) { Set-Location -LiteralPath $pick } } else { Write-Warning "Several match $Name"; $hits } } else { Write-Warning "No checkout matches $Name" }',
+    'param([string]$Name) $root = if ($env:WORKSPACES_HOME) { $env:WORKSPACES_HOME } else { Join-Path $HOME \'workspaces\' }; if (-not (Test-Path -LiteralPath $root)) { Write-Warning "No workspaces folder yet: $root"; return }; if (-not $Name) { Set-Location -LiteralPath $root; return }; $found = [Collections.Generic.List[string]]::new(); $walk = { param($dir, $depth) if ($depth -gt 6) { return }; foreach ($d in Get-ChildItem -LiteralPath $dir -Directory -Force -ErrorAction Ignore) { if ($d.Name -eq \'.git\') { continue }; if (Test-Path -LiteralPath (Join-Path $d.FullName \'.git\')) { $found.Add($d.FullName) } else { & $walk $d.FullName ($depth + 1) } } }; & $walk $root 1; $exact = @($found | Where-Object { (Split-Path $_ -Leaf) -eq $Name }); $hits = @(if ($exact.Count) { $exact } else { $found | Where-Object { $_ -like "*$Name*" } }); if ($hits.Count -eq 1) { Set-Location -LiteralPath $hits[0] } elseif ($hits.Count -gt 1) { if (Get-Command fzf -CommandType Application -ErrorAction Ignore) { $pick = $hits | fzf --height 40% --reverse; if ($pick) { Set-Location -LiteralPath $pick } } else { Write-Warning "Several match $Name"; $hits } } else { Write-Warning "No checkout matches $Name" }',
   ],
   ["g", "git @args"],
   ["gaa", "git add --all @args"],
@@ -4080,7 +4080,7 @@ export function pwshExtrasLines(
 
 function renderPwsh(op: ShellOp): string[] {
   const undefinedCommand = (name: string) =>
-    `-not (Get-Command -Name ${quotePwsh(name)} -CommandType Alias,Function -ErrorAction SilentlyContinue)`;
+    `-not (Get-Command -Name ${quotePwsh(name)} -CommandType Alias,Function -ErrorAction Ignore)`;
   switch (op.kind) {
     case "path":
       return [
@@ -4117,7 +4117,7 @@ function renderPwsh(op: ShellOp): string[] {
         ? ""
         : ` elseif (${undefinedCommand("ll")}) { function global:ll { Get-ChildItem -Force @args } }`;
       return [
-        `if (Get-Command eza -CommandType Application -ErrorAction SilentlyContinue) { ${set || ";"} }${plain}`,
+        `if (Get-Command eza -CommandType Application -ErrorAction Ignore) { ${set || ";"} }${plain}`,
       ];
     }
     case "reload":
@@ -4126,11 +4126,11 @@ function renderPwsh(op: ShellOp): string[] {
       return [];
     case "mise":
       return [
-        `if (-not $env:MISE_SHELL) { $__workshopMise = (Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source; if (-not $__workshopMise -and (Test-Path -LiteralPath ${quotePwsh(op.binary)})) { $__workshopMise = ${quotePwsh(op.binary)}; $env:PATH = ${quotePwsh(dirname(op.binary))} + [IO.Path]::PathSeparator + $env:PATH }; if ($__workshopMise) { (& $__workshopMise activate pwsh) -join "\`n" | Invoke-Expression }; Remove-Variable __workshopMise -ErrorAction SilentlyContinue }`,
+        `if (-not $env:MISE_SHELL) { $__workshopMise = (Get-Command mise -CommandType Application -ErrorAction Ignore | Select-Object -First 1).Source; if (-not $__workshopMise -and (Test-Path -LiteralPath ${quotePwsh(op.binary)})) { $__workshopMise = ${quotePwsh(op.binary)}; $env:PATH = ${quotePwsh(dirname(op.binary))} + [IO.Path]::PathSeparator + $env:PATH }; if ($__workshopMise) { (& $__workshopMise activate pwsh) -join "\`n" | Invoke-Expression }; Remove-Variable __workshopMise -ErrorAction Ignore }`,
       ];
     case "zoxide":
       return [
-        `if ((Get-Command zoxide -CommandType Application -ErrorAction SilentlyContinue) -and -not $global:__workshopZoxide) { $global:__workshopZoxide = $true; (& zoxide init powershell) -join "\`n" | Invoke-Expression; if (${undefinedCommand("cdz")}) { Set-Alias -Name cdz -Value z -Scope Global } }`,
+        `if ((Get-Command zoxide -CommandType Application -ErrorAction Ignore) -and -not $global:__workshopZoxide) { $global:__workshopZoxide = $true; (& zoxide init powershell) -join "\`n" | Invoke-Expression; if (${undefinedCommand("cdz")}) { Set-Alias -Name cdz -Value z -Scope Global } }`,
       ];
     case "pwsh-extras":
       return pwshExtrasLines(undefinedCommand);
@@ -4143,19 +4143,19 @@ function renderPwsh(op: ShellOp): string[] {
     case "atuin":
       return [
         // Atuin's PowerShell init needs a recent Atuin; skip quietly when it fails.
-        `if ((Get-Command atuin -CommandType Application -ErrorAction SilentlyContinue) -and -not $global:__workshopAtuin) { $global:__workshopAtuin = $true; $__workshopInit = & atuin init powershell --disable-up-arrow 2>$null; if ($LASTEXITCODE -eq 0 -and $__workshopInit) { ($__workshopInit) -join "\`n" | Invoke-Expression }; Remove-Variable __workshopInit -ErrorAction SilentlyContinue }`,
+        `if ((Get-Command atuin -CommandType Application -ErrorAction Ignore) -and -not $global:__workshopAtuin) { $global:__workshopAtuin = $true; $__workshopInit = & atuin init powershell --disable-up-arrow 2>$null; if ($LASTEXITCODE -eq 0 -and $__workshopInit) { ($__workshopInit) -join "\`n" | Invoke-Expression }; Remove-Variable __workshopInit -ErrorAction Ignore }`,
       ];
     case "psreadline":
       return [
         // Fish-style suggestions in a list under the line, from history. Needs PSReadLine 2.2+ in an interactive console.
-        `if (-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) { try { $__workshopPsr = Get-Module PSReadLine; if (-not $__workshopPsr) { $__workshopPsr = Import-Module PSReadLine -PassThru -ErrorAction Stop }; if ($__workshopPsr.Version -ge [version]'2.2.0') { Set-PSReadLineOption -PredictionSource HistoryAndPlugin -PredictionViewStyle ListView -ErrorAction Stop } } catch {}; Remove-Variable __workshopPsr -ErrorAction SilentlyContinue }`,
+        `if (-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) { try { $__workshopPsr = Get-Module PSReadLine; if (-not $__workshopPsr) { $__workshopPsr = Import-Module PSReadLine -PassThru -ErrorAction Stop }; if ($__workshopPsr.Version -ge [version]'2.2.0') { Set-PSReadLineOption -PredictionSource HistoryAndPlugin -PredictionViewStyle ListView -ErrorAction Stop } } catch {}; Remove-Variable __workshopPsr -ErrorAction Ignore }`,
       ];
     case "prompt":
       return [
-        `$__workshopOmp = (Get-Command oh-my-posh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source`,
+        `$__workshopOmp = (Get-Command oh-my-posh -CommandType Application -ErrorAction Ignore | Select-Object -First 1).Source`,
         `if (-not $__workshopOmp -and (Test-Path -LiteralPath ${quotePwsh(op.binary)})) { $__workshopOmp = ${quotePwsh(op.binary)} }`,
         `if ($__workshopOmp -and (Test-Path -LiteralPath ${quotePwsh(op.theme)})) { & $__workshopOmp init pwsh --config ${quotePwsh(op.theme)} | Invoke-Expression }`,
-        `Remove-Variable __workshopOmp -ErrorAction SilentlyContinue`,
+        `Remove-Variable __workshopOmp -ErrorAction Ignore`,
       ];
     default:
       return assertNever(op);
