@@ -284,7 +284,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.12.2";
+export const cliVersion = "0.12.3";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -3306,18 +3306,24 @@ async function applyAll(steps: readonly Step[]): Promise<void> {
             `${step.label}: ${step.binary} is mise ${have ?? "of an unknown version"}, and workshop needs ${minimumMise} or newer. Update it (\`mise self-update\`, or your package manager), or remove it so the bootstrap's copy is used.`,
           );
         // Always from the home folder (step.cwd), so no project's mise.toml or lockfile applies.
-        // A download that fails once (a GitHub hiccup or rate limit) gets one more try;
-        // mise skips what it already installed, so the retry only redoes what failed.
+        // A download that fails (a GitHub hiccup or rate limit) gets two more tries; mise
+        // skips what it already installed, so a retry only redoes what failed. On Windows
+        // the installs run one at a time (`--jobs 1`): parallel installs there sometimes
+        // saved a damaged download ("Checksum mismatch", "failed to iterate over archive")
+        // in 3 to 5 of 10 clean runs, and `--jobs 1` had none in 10.
         const install = () =>
-          Bun.spawnSync([step.binary, "install"], {
-            env: step.env,
-            cwd: step.cwd,
-            stdin: "ignore",
-            stdout: 2, // progress goes to stderr, keeping --json stdout clean
-            stderr: 2,
-          });
+          Bun.spawnSync(
+            [step.binary, "install", ...(isWindows ? ["--jobs", "1"] : [])],
+            {
+              env: step.env,
+              cwd: step.cwd,
+              stdin: "ignore",
+              stdout: 2, // progress goes to stderr, keeping --json stdout clean
+              stderr: 2,
+            },
+          );
         let r = install();
-        if (r.exitCode !== 0) {
+        for (let again = 0; again < 2 && r.exitCode !== 0; again++) {
           console.error(
             `${step.label}: mise install exited ${r.exitCode}; trying the failed tools once more.`,
           );
