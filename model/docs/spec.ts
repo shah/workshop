@@ -583,7 +583,8 @@ address and port, source and banner. On any UniFi failure it MUST write a trace 
 refuses to load in it and says to install PowerShell 7, and the bootstrap stops with the same advice. Once a day, from the
 background update check, workshop MUST compare the installed \`pwsh\` with the newest stable PowerShell release and the
 interactive shell greeting MUST print the upgrade command when a newer one exists. The background check MUST NOT
-open any visible window on Windows: it runs with a hidden console and every program it starts is hidden.`),
+open any visible window on Windows: it runs detached with a hidden console (a child that is not detached is killed when the shell's process exits) and every
+program it starts is hidden.`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it
 writes to is inside OneDrive (and \`apply\` MUST say so when it changes anything), and
 when the PowerShell profile that loads after it starts its own prompt (oh-my-posh or

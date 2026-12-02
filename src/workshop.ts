@@ -311,7 +311,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.25";
+export const cliVersion = "0.19.26";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -7346,10 +7346,11 @@ async function greet(ctx: Context, config: WorkshopConfig): Promise<void> {
         [...self.slice(1), "update", "--check", "--quiet"],
         {
           env: ctx.env,
-          // On Windows "detached" means no console at all, so every program the
-          // check starts (git, pwsh) would open a window of its own. A hidden
-          // console, inherited by those programs, keeps them invisible.
-          detached: process.platform !== "win32",
+          // On Windows a child that is not detached is killed with its parent's
+          // job, so the check would never finish. Detached plus windowsHide
+          // survives, and (tested on Windows 11) opens no window even when the
+          // check starts git and pwsh.
+          detached: true,
           stdio: "ignore",
           windowsHide: true,
         },
