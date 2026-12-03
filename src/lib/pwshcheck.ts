@@ -78,3 +78,13 @@ export function pwshLtsAdvice(
   if (!belowLts(installed)) return undefined;
   return `PowerShell ${installed} is older than 7.6 (LTS). Upgrade: ${pwshUpgradeCommand(platform)}`;
 }
+
+/** The profile GUID Windows Terminal gives the built-in Windows PowerShell 5.1 profile. */
+export const windowsPowerShellProfileGuid =
+  "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}";
+
+/** True when Windows Terminal's settings.json (comments allowed) opens Windows PowerShell 5.1 by default. */
+export function defaultsToWindowsPowerShell(settings: string): boolean {
+  const m = /"defaultProfile"\s*:\s*"(\{[^"}]+\})"/.exec(settings);
+  return m?.[1]?.toLowerCase() === windowsPowerShellProfileGuid;
+}

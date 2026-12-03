@@ -149,6 +149,7 @@ import {
   paletteFragment,
 } from "./lib/termfrag.ts";
 import {
+  defaultsToWindowsPowerShell,
   pwshLtsAdvice,
   pwshNotice,
   windowsPowerShellRefusal,
@@ -315,7 +316,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.27";
+export const cliVersion = "0.19.28";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -5775,6 +5776,29 @@ async function doctor(ctx: Context): Promise<{
       );
       if (advice)
         checks.push({ check: "powershell", status: "warn", detail: advice });
+    }
+    {
+      // Terminal opening Windows PowerShell 5.1 by default: read its settings, never start powershell.exe.
+      const local = ctx.env["LOCALAPPDATA"];
+      const files = local
+        ? [
+            "Packages\\Microsoft.WindowsTerminal_8wekyb3d8bbwe\\LocalState\\settings.json",
+            "Packages\\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\\LocalState\\settings.json",
+            "Microsoft\\Windows Terminal\\settings.json",
+          ].map((f) => join(local, f))
+        : [];
+      for (const file of files) {
+        const text = await readText(file);
+        if (text === undefined) continue;
+        if (defaultsToWindowsPowerShell(text))
+          checks.push({
+            check: "terminal default",
+            status: "warn",
+            detail:
+              "Windows Terminal opens Windows PowerShell 5.1 by default, which workshop does not support. Open Terminal settings > Startup > Default profile and choose PowerShell (7.6 LTS or newer; install it with: winget install --id Microsoft.PowerShell)",
+          });
+        break;
+      }
     }
     // Read from the registry: starting Windows PowerShell 5.1 here would flash a console window.
     const policyKey =

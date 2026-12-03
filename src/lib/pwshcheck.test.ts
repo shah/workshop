@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   belowLts,
+  defaultsToWindowsPowerShell,
   isNewer,
   pwshLtsAdvice,
   pwshNotice,
@@ -41,4 +42,18 @@ test("LTS advice", () => {
   expect(pwshLtsAdvice("7.6.1", "windows")).toBeUndefined();
   expect(pwshLtsAdvice(undefined, "windows")).toContain("winget install");
   expect(pwshLtsAdvice(undefined, "linux")).toBeUndefined();
+});
+
+test("Terminal default profile", () => {
+  expect(
+    defaultsToWindowsPowerShell(
+      '{ // c\n "defaultProfile": "{61C54BBD-C2C6-5271-96E7-009A87FF44BF}", "profiles": {} }',
+    ),
+  ).toBe(true);
+  expect(
+    defaultsToWindowsPowerShell(
+      '{ "defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}" }',
+    ),
+  ).toBe(false);
+  expect(defaultsToWindowsPowerShell("{}")).toBe(false);
 });
