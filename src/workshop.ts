@@ -148,7 +148,11 @@ import {
   type HostSource,
   paletteFragment,
 } from "./lib/termfrag.ts";
-import { pwshNotice, windowsPowerShellRefusal } from "./lib/pwshcheck.ts";
+import {
+  pwshLtsAdvice,
+  pwshNotice,
+  windowsPowerShellRefusal,
+} from "./lib/pwshcheck.ts";
 
 export { upsertBlock };
 
@@ -311,7 +315,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.26";
+export const cliVersion = "0.19.27";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -2397,13 +2401,13 @@ function detectedShells(ctx: Context): Shell[] {
 
 const pwshProfileMemo = new Map<
   string,
-  { allHosts?: string; currentHost?: string } | undefined
+  { allHosts?: string; currentHost?: string; version?: string } | undefined
 >();
 
 /** Both profile paths from one pwsh start (each start costs a few hundred ms on Windows); remembered for this process. */
 function pwshProfilePaths(
   ctx: Context,
-): { allHosts?: string; currentHost?: string } | undefined {
+): { allHosts?: string; currentHost?: string; version?: string } | undefined {
   const key = ctx.env["PATH"] ?? "";
   if (pwshProfileMemo.has(key)) return pwshProfileMemo.get(key);
   const out = capture(
@@ -2412,17 +2416,18 @@ function pwshProfilePaths(
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-      "$PROFILE.CurrentUserAllHosts; $PROFILE.CurrentUserCurrentHost",
+      "$PROFILE.CurrentUserAllHosts; $PROFILE.CurrentUserCurrentHost; $PSVersionTable.PSVersion.ToString()",
     ],
     { env: cleanEnv(ctx.env) },
   );
-  const [allHosts, currentHost] = (out ?? "")
+  const [allHosts, currentHost, version] = (out ?? "")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
   const value = {
     ...(allHosts ? { allHosts } : {}),
     ...(currentHost ? { currentHost } : {}),
+    ...(version ? { version } : {}),
   };
   const result = allHosts ? value : undefined;
   pwshProfileMemo.set(key, result);
@@ -5760,6 +5765,16 @@ async function doctor(ctx: Context): Promise<{
             ? `${tilde(ctx, root)} is on a Dev Drive`
             : `${tilde(ctx, root)} is on a normal volume; a Dev Drive (Settings > System > Storage > Advanced storage settings > Disks & volumes) makes git and node_modules faster. Optional`,
         });
+    }
+    {
+      // PowerShell 7.6 is the long-term-support release; older ones get the upgrade command.
+      const haveFound = Bun.which("pwsh", { PATH: ctx.env["PATH"] ?? "" });
+      const advice = pwshLtsAdvice(
+        haveFound ? pwshProfilePaths(ctx)?.version : undefined,
+        ctx.platform,
+      );
+      if (advice)
+        checks.push({ check: "powershell", status: "warn", detail: advice });
     }
     // Read from the registry: starting Windows PowerShell 5.1 here would flash a console window.
     const policyKey =

@@ -582,7 +582,7 @@ address and port, source and banner. On any UniFi failure it MUST write a trace 
   fr("FR-121", `workshop MUST NOT run Windows PowerShell 5.1 (\`powershell.exe\`): no command starts it, the pwsh init code
 refuses to load in it and says to install PowerShell 7, and the bootstrap stops with the same advice. Once a day, from the
 background update check, workshop MUST compare the installed \`pwsh\` with the newest stable PowerShell release and the
-interactive shell greeting MUST print the upgrade command when a newer one exists. The background check MUST NOT
+interactive shell greeting MUST print the upgrade command when a newer one exists. \`workshop doctor\` MUST warn, with the upgrade command, when PowerShell is older than 7.6 (LTS) or, on Windows, missing. The background check MUST NOT
 open any visible window on Windows: it runs detached with a hidden console (a child that is not detached is killed when the shell's process exits) and every
 program it starts is hidden.`),
   fr("FR-104", `\`workshop doctor\` MUST warn, read-only, when the PowerShell profile it

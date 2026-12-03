@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { isNewer, pwshNotice, parseVersion } from "./pwshcheck.ts";
+import {
+  belowLts,
+  isNewer,
+  pwshLtsAdvice,
+  pwshNotice,
+  parseVersion,
+} from "./pwshcheck.ts";
 
 test("parseVersion", () => {
   expect(parseVersion("v7.5.4")).toEqual([7, 5, 4]);
@@ -20,4 +26,19 @@ test("pwshNotice", () => {
 test("refusal text is safe inside a PowerShell single-quoted string", async () => {
   const { windowsPowerShellRefusal } = await import("./pwshcheck.ts");
   expect(windowsPowerShellRefusal).not.toContain("'");
+});
+
+test("older than 7.6 LTS", () => {
+  expect(belowLts("7.5.4")).toBe(true);
+  expect(belowLts("7.4.13")).toBe(true);
+  expect(belowLts("7.6.0")).toBe(false);
+  expect(belowLts("7.6.0-preview.1")).toBe(false);
+  expect(belowLts("7.10.1")).toBe(false);
+  expect(belowLts("5.1.26100")).toBe(true);
+});
+test("LTS advice", () => {
+  expect(pwshLtsAdvice("7.5.4", "windows")).toContain("winget upgrade");
+  expect(pwshLtsAdvice("7.6.1", "windows")).toBeUndefined();
+  expect(pwshLtsAdvice(undefined, "windows")).toContain("winget install");
+  expect(pwshLtsAdvice(undefined, "linux")).toBeUndefined();
 });
