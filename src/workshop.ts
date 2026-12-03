@@ -316,7 +316,7 @@ type Covers<T extends readonly string[], U extends string> = [
   ? true
   : ["missing", Exclude<U, T[number]>];
 
-export const cliVersion = "0.19.29";
+export const cliVersion = "0.19.30";
 export const minimumBun = "1.4.0";
 /** The mise the bootstraps install (SHA-256 per platform lives in install/bootstrap.*; `tools/check.ts` keeps both in step). */
 export const miseRelease = { version: "2026.11.14" } as const;
@@ -4854,9 +4854,9 @@ async function readStdinText(): Promise<string> {
 // Secrets are mise's: one age-encrypted SOPS file that mise decrypts itself
 // (`_.file` with `redact = true`), in every shell it activates. workshop only
 // writes the file, with sops and age that mise installs on demand.
-// sops is pinned: mise 2026.11.14 reads the SOPS file with its own parser, and a newer sops
-// wrote a file that parser rejects ("failed to parse sops file"). Raise it together with mise.
-const sopsTools = ["aqua:getsops/sops@3.11.0", "aqua:FiloSottile/age@latest"];
+// age is pinned: newer age-keygen makes post-quantum identities (age1pq1...), which neither
+// mise's own SOPS parser nor sops can open ("failed to parse sops file"). Raise it with mise.
+const sopsTools = ["aqua:getsops/sops@latest", "aqua:FiloSottile/age@1.2.1"];
 
 export function secretsFile(ctx: Context): string {
   return join(ctx.configDir, "secrets.env.json");
